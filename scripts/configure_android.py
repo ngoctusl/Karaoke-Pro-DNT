@@ -100,6 +100,10 @@ class MainActivity : FlutterActivity() {
                 "getPairedBluetoothDevices" -> {
                     getPairedBluetoothDevices(result)
                 }
+                "openBluetoothSettings" -> {
+                    openBluetoothSettings()
+                    result.success(true)
+                }
                 "printBluetoothBytes" -> {
                     val address = call.argument<String>("address")
                     val bytes = call.argument<ByteArray>("bytes")
@@ -179,6 +183,15 @@ class MainActivity : FlutterActivity() {
         if (perms.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, perms.toTypedArray(), 2026)
         }
+    }
+
+    private fun openBluetoothSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     private fun getBluetoothAdapter(): BluetoothAdapter? {

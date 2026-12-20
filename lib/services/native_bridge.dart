@@ -10,6 +10,12 @@ class PairedBluetoothDevice {
 class NativeBridge {
   static const MethodChannel _channel = MethodChannel('vn.dnt.karaoke/native');
 
+  static Future<void> openBluetoothSettings() async {
+    try {
+      await _channel.invokeMethod('openBluetoothSettings');
+    } catch (_) {}
+  }
+
   static Future<void> requestPermissions() async {
     try {
       await _channel.invokeMethod('requestPermissions');

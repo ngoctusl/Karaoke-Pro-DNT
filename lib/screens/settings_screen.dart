@@ -156,6 +156,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  static bool _looksLikePrinter(String name) {
+    final n = name.toLowerCase();
+    const keywords = [
+      'pos', 'xp-', 'xprinter', 'rpp', 'pt-', 'mtp', 'printer',
+      'thermal', 'hprt', 'sunmi', 'bixolon', 'epson', 'k58', 'k80',
+      '58', '80', 'gprinter', 'zywell', 'rongta', 'sewoo', 'star',
+    ];
+    return keywords.any((k) => n.contains(k));
+  }
+
   Future<void> _pickBluetoothPrinter() async {
     if (!VipService.instance.state.value.isVip) {
       await VipUpgradeScreen.show(
@@ -164,67 +174,238 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       return;
     }
-    setState(() => _scanningBt = true);
-    try {
-      final devices = await NativeBridge.getPairedBluetoothDevices();
-      if (!mounted) return;
-      if (devices.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Chưa có máy in Bluetooth nào được ghép đôi trong Cài đặt Bluetooth của điện thoại.'),
-          ),
-        );
-        return;
-      }
-      final picked = await showModalBottomSheet<PairedBluetoothDevice>(
-        context: context,
-        showDragHandle: true,
-        builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(14),
-                child: Text('Chọn máy in nhiệt Bluetooth đã ghép đôi',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              ),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: devices.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final d = devices[i];
-                    return ListTile(
-                      leading: const Icon(Icons.print_rounded),
-                      title: Text(d.name),
-                      subtitle: Text(d.address),
-                      onTap: () => Navigator.of(ctx).pop(d),
-                    );
-                  },
-                ),
+
+    Future<List<PairedBluetoothDevice>?> loadDevices() async {
+      setState(() => _scanningBt = true);
+      try {
+        final devices = await NativeBridge.getPairedBluetoothDevices();
+        devices.sort((a, b) {
+          final aCurrent = a.address == _s.printerBluetoothAddress ? 0 : 1;
+          final bCurrent = b.address == _s.printerBluetoothAddress ? 0 : 1;
+          if (aCurrent != bCurrent) return aCurrent.compareTo(bCurrent);
+          final aPrn = _looksLikePrinter(a.name) ? 0 : 1;
+          final bPrn = _looksLikePrinter(b.name) ? 0 : 1;
+          if (aPrn != bPrn) return aPrn.compareTo(bPrn);
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+        return devices;
+      } catch (e) {
+        if (!mounted) return null;
+        final msg = e.toString().replaceFirst('PlatformException', '').trim();
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.bluetooth_disabled_rounded, color: Color(0xFFD97706)),
+                SizedBox(width: 8),
+                Expanded(child: Text('Không đọc được Bluetooth', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+              ],
+            ),
+            content: Text(
+              msg.contains('BLUETOOTH_OFF') || msg.toLowerCase().contains('tắt')
+                  ? 'Bluetooth đang tắt. Hãy bật Bluetooth và ghép đôi với máy in nhiệt trước khi chọn.'
+                  : msg.contains('PERMISSION_DENIED') || msg.toLowerCase().contains('quyền')
+                      ? 'Ứng dụng chưa có quyền Bluetooth. Hãy cấp quyền Thiết bị lân cận rồi bấm chọn lại.'
+                      : 'Chưa thể đọc danh sách máy in Bluetooth.\n($msg)',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Đóng')),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  NativeBridge.openBluetoothSettings();
+                },
+                icon: const Icon(Icons.settings_bluetooth_rounded, size: 18),
+                label: const Text('Mở Bluetooth'),
               ),
             ],
           ),
-        ),
-      );
-      if (picked != null) {
-        setState(() {
-          _s = _s.copyWith(
-            printerBluetoothName: picked.name,
-            printerBluetoothAddress: picked.address,
-          );
-        });
-        await _saveSettings();
+        );
+        return null;
+      } finally {
+        if (mounted) setState(() => _scanningBt = false);
       }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi quét Bluetooth: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _scanningBt = false);
     }
+
+    var devices = await loadDevices();
+    if (!mounted || devices == null) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.72),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 10, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.print_rounded, color: Color(0xFF4F46E5)),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Chọn máy in nhiệt Bluetooth',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Làm mới danh sách',
+                        icon: const Icon(Icons.refresh_rounded, size: 21),
+                        onPressed: () async {
+                          final refreshed = await loadDevices();
+                          if (refreshed != null && ctx.mounted) {
+                            setSheet(() => devices = refreshed);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                if (devices!.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Icon(Icons.bluetooth_searching_rounded, size: 42, color: Color(0xFF9CA3AF)),
+                        SizedBox(height: 10),
+                        Text(
+                          'Chưa có máy in nào được ghép đôi',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Bấm "Mở Bluetooth" bên dưới để kết nối máy in (mã PIN thường là 0000 hoặc 1234), sau đó quay lại bấm Làm mới.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: devices!.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF3F4F6)),
+                      itemBuilder: (_, i) {
+                        final d = devices![i];
+                        final isSelected = d.address == _s.printerBluetoothAddress;
+                        final isLikely = _looksLikePrinter(d.name);
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: isSelected
+                                ? const Color(0xFFDCFCE7)
+                                : isLikely
+                                    ? const Color(0xFFEEF2FF)
+                                    : const Color(0xFFF3F4F6),
+                            child: Icon(
+                              isSelected ? Icons.check_rounded : Icons.print_rounded,
+                              color: isSelected
+                                  ? const Color(0xFF15803D)
+                                  : isLikely
+                                      ? const Color(0xFF4F46E5)
+                                      : const Color(0xFF6B7280),
+                              size: 20,
+                            ),
+                          ),
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  d.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: isSelected || isLikely ? FontWeight.w700 : FontWeight.w500,
+                                    fontSize: 14.5,
+                                  ),
+                                ),
+                              ),
+                              if (isLikely && !isSelected) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEEF2FF),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    'Gợi ý máy in',
+                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF4F46E5)),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text(
+                            isSelected ? '${d.address} • Đang chọn' : d.address,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isSelected ? const Color(0xFF15803D) : const Color(0xFF6B7280),
+                            ),
+                          ),
+                          trailing: isSelected
+                              ? const Text('Đang dùng', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF15803D)))
+                              : null,
+                          onTap: () async {
+                            Navigator.of(ctx).pop();
+                            setState(() {
+                              _s = _s.copyWith(
+                                printerBluetoothName: d.name,
+                                printerBluetoothAddress: d.address,
+                              );
+                            });
+                            await _saveSettings();
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                  child: Row(
+                    children: [
+                      if (_s.printerBluetoothAddress.isNotEmpty) ...[
+                        TextButton.icon(
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            setState(() {
+                              _s = _s.copyWith(
+                                printerBluetoothName: '',
+                                printerBluetoothAddress: '',
+                              );
+                            });
+                            await _saveSettings();
+                          },
+                          icon: const Icon(Icons.link_off_rounded, size: 17, color: Color(0xFFDC2626)),
+                          label: const Text('Bỏ chọn', style: TextStyle(color: Color(0xFFDC2626))),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => NativeBridge.openBluetoothSettings(),
+                          icon: const Icon(Icons.settings_bluetooth_rounded, size: 17),
+                          label: const Text('Mở cài đặt Bluetooth'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _testPrint() async {
@@ -641,13 +822,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF9FAFB),
+                    color: _s.printerBluetoothAddress.isNotEmpty ? const Color(0xFFF0FDF4) : const Color(0xFFF9FAFB),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                    border: Border.all(
+                      color: _s.printerBluetoothAddress.isNotEmpty ? const Color(0xFFBBF7D0) : const Color(0xFFE5E7EB),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.print_outlined, size: 20, color: Color(0xFF4B5563)),
+                      Icon(
+                        _s.printerBluetoothAddress.isNotEmpty ? Icons.print_rounded : Icons.print_outlined,
+                        size: 21,
+                        color: _s.printerBluetoothAddress.isNotEmpty ? const Color(0xFF15803D) : const Color(0xFF4B5563),
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -655,39 +842,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             Text(
                               _s.printerBluetoothName.isEmpty ? 'Chưa chọn máy in Bluetooth' : _s.printerBluetoothName,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                             ),
                             Text(
-                              _s.printerBluetoothAddress.isEmpty ? 'Ghép đôi trong Bluetooth trước' : _s.printerBluetoothAddress,
-                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+                              _s.printerBluetoothAddress.isEmpty
+                                  ? 'Ghép đôi trong Bluetooth rồi bấm Chọn'
+                                  : 'Đã chọn • ${_s.printerBluetoothAddress}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: _s.printerBluetoothAddress.isNotEmpty ? const Color(0xFF15803D) : const Color(0xFF6B7280),
+                              ),
                             ),
                           ],
                         ),
                       ),
                       FilledButton.tonal(
                         onPressed: _scanningBt ? null : _pickBluetoothPrinter,
-                        child: Text(_scanningBt ? 'Đang quét...' : 'Chọn'),
+                        child: Text(
+                          _scanningBt
+                              ? 'Đang quét...'
+                              : VipService.instance.state.value.isVip
+                                  ? (_s.printerBluetoothAddress.isEmpty ? 'Chọn' : 'Đổi')
+                                  : 'VIP',
+                        ),
                       ),
                     ],
                   ),
                 )
               else
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _lanIpCtrl,
-                        decoration: const InputDecoration(labelText: 'IP máy in LAN', isDense: true),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: _lanIpCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'IP máy in LAN',
+                              hintText: '192.168.1.200',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _lanPortCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Cổng', isDense: true),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _lanPortCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Cổng', isDense: true),
-                      ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Cổng mặc định thường là 9100 (Xprinter / Epson / HPRT). Điện thoại và máy in cần chung Wi-Fi.',
+                      style: TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
                     ),
                   ],
                 ),
