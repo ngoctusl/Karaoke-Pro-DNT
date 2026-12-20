@@ -64,22 +64,18 @@ class ForceUpdateScreen extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          color: cs.primary.withAlpha(24),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Icon(
-                          isReady ? Icons.system_update_rounded : Icons.cloud_download_rounded,
-                          size: 38,
-                          color: cs.primary,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: Image.asset(
+                          'assets/icon/app_icon.png',
+                          width: 78,
+                          height: 78,
+                          fit: BoxFit.cover,
                         ),
                       ),
                       const SizedBox(height: 18),
                       const Text(
-                        'Bắt buộc cập nhật ứng dụng',
+                        'Buộc cập nhật ứng dụng',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                       ),
@@ -105,7 +101,7 @@ class ForceUpdateScreen extends StatelessWidget {
                             ? 'Bản cập nhật mới nhất đã được tải sẵn về máy. Bạn cần cài đặt để tiếp tục sử dụng (toàn bộ dữ liệu được giữ nguyên).'
                             : isDownloading
                                 ? 'Đang tự động tải bản cập nhật mới nhất ($pct%)...'
-                                : 'Ứng dụng đã có phiên bản mới bắt buộc. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',
+                                : 'Ứng dụng đã có phiên bản mới buộc cập nhật. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: 13.5, color: Color(0xFF4B5563), height: 1.45),
                       ),

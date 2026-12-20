@@ -80,24 +80,25 @@ class _LoginScreenState extends State<LoginScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: 76,
-                        height: 76,
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF4F46E5), Color(0xFF6366F1)],
-                          ),
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(22),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF4F46E5).withAlpha(70),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
+                              color: const Color(0xFF4F46E5).withAlpha(75),
+                              blurRadius: 18,
+                              offset: const Offset(0, 7),
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.mic_rounded, size: 40, color: Colors.white),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Image.asset(
+                            'assets/icon/app_icon.png',
+                            width: 92,
+                            height: 92,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 18),
                       const Text(

@@ -39,6 +39,7 @@ class SettingsService {
       enableStaffOvertimeAlert: p.getBool('enable_staff_overtime') ?? true,
       staffOvertimeMinutes: p.getInt('staff_overtime_minutes') ?? 120,
       billingRoundingMode: p.getString('billing_rounding_mode') ?? 'exact',
+      staffBillingRoundingMode: p.getString('staff_billing_rounding_mode') ?? 'exact',
       autoDownloadUpdate: true,
       updateRepo: kDefaultGitHubRepo,
       autoBackupGoogleDrive: true,
@@ -70,6 +71,7 @@ class SettingsService {
     await p.setBool('enable_staff_overtime', s.enableStaffOvertimeAlert);
     await p.setInt('staff_overtime_minutes', s.staffOvertimeMinutes);
     await p.setString('billing_rounding_mode', s.billingRoundingMode);
+    await p.setString('staff_billing_rounding_mode', s.staffBillingRoundingMode);
     await p.setBool('auto_download_update', true);
     await p.setString('update_repo', kDefaultGitHubRepo);
     await p.setBool('auto_backup_google_drive', true);
@@ -96,6 +98,7 @@ class SettingsService {
         'enable_staff_overtime': _current.enableStaffOvertimeAlert,
         'staff_overtime_minutes': _current.staffOvertimeMinutes,
         'billing_rounding_mode': _current.billingRoundingMode,
+        'staff_billing_rounding_mode': _current.staffBillingRoundingMode,
       };
 
   /// Applies newer remote shop settings while preserving this phone's local
@@ -132,6 +135,9 @@ class SettingsService {
       billingRoundingMode: map['billing_rounding_mode'] is String
           ? map['billing_rounding_mode'] as String
           : _current.billingRoundingMode,
+      staffBillingRoundingMode: map['staff_billing_rounding_mode'] is String
+          ? map['staff_billing_rounding_mode'] as String
+          : _current.staffBillingRoundingMode,
       autoDownloadUpdate: true,
       updateRepo: kDefaultGitHubRepo,
       autoBackupGoogleDrive: true,

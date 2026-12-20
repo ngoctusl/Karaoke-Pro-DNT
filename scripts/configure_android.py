@@ -1,3 +1,4 @@
+import shutil
 #!/usr/bin/env python3
 """
 Configure Android platform files after `flutter create --platforms=android`.
@@ -455,9 +456,51 @@ def write_main_activity():
     print(f"Wrote {target}")
 
 
+
+def install_launcher_icons():
+    src_root = ROOT / "assets" / "android_icons"
+    if not src_root.exists():
+        print("No assets/android_icons found, skipping icon copy.")
+        return
+    res_root = ANDROID_DIR / "app" / "src" / "main" / "res"
+    for sub in sorted(src_root.iterdir()):
+        if not sub.is_dir():
+            continue
+        dst_dir = res_root / sub.name
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        for f in sorted(sub.iterdir()):
+            if f.is_file():
+                shutil.copyfile(f, dst_dir / f.name)
+
+    # Adaptive icon XMLs for Android 8+ (rounded square, circle, squircle launchers)
+    anydpi_dir = res_root / "mipmap-anydpi-v26"
+    anydpi_dir.mkdir(parents=True, exist_ok=True)
+    adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+"""
+    (anydpi_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+    (anydpi_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
+
+    # Ensure AndroidManifest references roundIcon too
+    if MANIFEST_PATH.exists():
+        m = MANIFEST_PATH.read_text(encoding="utf-8")
+        if 'android:roundIcon=' not in m and 'android:icon=' in m:
+            m = m.replace(
+                'android:icon="@mipmap/ic_launcher"',
+                'android:icon="@mipmap/ic_launcher"\n        android:roundIcon="@mipmap/ic_launcher_round"',
+                1,
+            )
+            MANIFEST_PATH.write_text(m, encoding="utf-8")
+    print("Installed custom Karaoke Pro - DNT launcher icons (legacy + round + adaptive).")
+
+
 if __name__ == "__main__":
     write_file_paths()
     patch_manifest()
+    install_launcher_icons()
     patch_root_gradle()
     patch_gradle_properties()
     patch_app_gradle()

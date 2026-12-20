@@ -246,7 +246,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       staffTotal += calculateHourlyCharge(
         s.elapsed(now),
         s.hourlyRate,
-        settings.billingRoundingMode,
+        settings.staffBillingRoundingMode,
       );
     }
     double itemsTotal = 0;
@@ -354,6 +354,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     final invoice = await DatabaseService.instance.checkoutSession(
       detail: detail,
       roundingMode: settings.billingRoundingMode,
+      staffRoundingMode: settings.staffBillingRoundingMode,
       createdByEmail: AuthService.instance.currentUser?.email ?? 'local',
       discount: discount,
       surcharge: surcharge,
@@ -572,7 +573,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               final stFee = calculateHourlyCharge(
                 stElapsed,
                 st.hourlyRate,
-                settings.billingRoundingMode,
+                settings.staffBillingRoundingMode,
               );
               final stOvertime = st.isWorking &&
                   settings.enableStaffOvertimeAlert &&

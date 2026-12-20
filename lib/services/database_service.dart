@@ -579,6 +579,7 @@ class DatabaseService {
   Future<InvoiceRecord> checkoutSession({
     required ActiveSessionDetail detail,
     required String roundingMode,
+    String? staffRoundingMode,
     required String createdByEmail,
     double discount = 0,
     double surcharge = 0,
@@ -595,7 +596,7 @@ class DatabaseService {
     for (final s in detail.staffEntries) {
       final end = s.endTime ?? now;
       final dur = end.difference(s.startTime).isNegative ? Duration.zero : end.difference(s.startTime);
-      final fee = calculateHourlyCharge(dur, s.hourlyRate, roundingMode);
+      final fee = calculateHourlyCharge(dur, s.hourlyRate, staffRoundingMode ?? roundingMode);
       staffTotal += fee;
       staffSnapshots.add(InvoiceStaffSnapshot(
         staffId: s.staffId,

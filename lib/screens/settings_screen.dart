@@ -495,17 +495,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
               DropdownButtonFormField<String>(
                 value: _s.billingRoundingMode,
                 decoration: const InputDecoration(
-                  labelText: 'Làm tròn giờ tính tiền',
+                  labelText: 'Cách tính tiền Phòng',
                   isDense: true,
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'exact', child: Text('Chính xác theo từng phút')),
-                  DropdownMenuItem(value: 'block15', child: Text('Làm tròn theo block 15 phút')),
-                  DropdownMenuItem(value: 'block30', child: Text('Làm tròn theo block 30 phút')),
-                  DropdownMenuItem(value: 'min60', child: Text('Tối thiểu 1 giờ, sau đó tính từng phút')),
+                  DropdownMenuItem(value: 'hour', child: Text('Theo giờ (qua giờ tính giờ tiếp theo)')),
+                  DropdownMenuItem(value: 'exact', child: Text('Theo phút (qua phút tính phút tiếp theo)')),
+                  DropdownMenuItem(value: 'second', child: Text('Theo giây (chính xác từng giây)')),
+                  DropdownMenuItem(value: 'block15', child: Text('Làm tròn block 15 phút')),
+                  DropdownMenuItem(value: 'block30', child: Text('Làm tròn block 30 phút')),
+                  DropdownMenuItem(value: 'min60', child: Text('Tối thiểu 1 giờ, sau đó theo phút')),
                 ],
                 onChanged: (v) {
                   if (v != null) setState(() => _s = _s.copyWith(billingRoundingMode: v));
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _s.staffBillingRoundingMode,
+                decoration: const InputDecoration(
+                  labelText: 'Cách tính tiền Nhân viên',
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'hour', child: Text('Theo giờ (qua giờ tính giờ tiếp theo)')),
+                  DropdownMenuItem(value: 'exact', child: Text('Theo phút (qua phút tính phút tiếp theo)')),
+                  DropdownMenuItem(value: 'second', child: Text('Theo giây (chính xác từng giây)')),
+                  DropdownMenuItem(value: 'block15', child: Text('Làm tròn block 15 phút')),
+                  DropdownMenuItem(value: 'block30', child: Text('Làm tròn block 30 phút')),
+                  DropdownMenuItem(value: 'min60', child: Text('Tối thiểu 1 giờ, sau đó theo phút')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _s = _s.copyWith(staffBillingRoundingMode: v));
                 },
               ),
             ],

@@ -532,7 +532,8 @@ class AppSettings {
   final int roomOvertimeMinutes;
   final bool enableStaffOvertimeAlert;
   final int staffOvertimeMinutes;
-  final String billingRoundingMode; // 'exact' | 'block15' | 'block30' | 'min60'
+  final String billingRoundingMode; // 'hour' | 'exact' | 'second' | 'block15' | 'block30' | 'min60'
+  final String staffBillingRoundingMode;
   final bool autoDownloadUpdate;
   final String updateRepo;
   final bool autoBackupGoogleDrive;
@@ -557,6 +558,7 @@ class AppSettings {
     this.enableStaffOvertimeAlert = true,
     this.staffOvertimeMinutes = 120,
     this.billingRoundingMode = 'exact',
+    this.staffBillingRoundingMode = 'exact',
     this.autoDownloadUpdate = true,
     this.updateRepo = 'ngoctusl/Karaoke-Pro-DNT',
     this.autoBackupGoogleDrive = true,
@@ -582,6 +584,7 @@ class AppSettings {
     bool? enableStaffOvertimeAlert,
     int? staffOvertimeMinutes,
     String? billingRoundingMode,
+    String? staffBillingRoundingMode,
     bool? autoDownloadUpdate,
     String? updateRepo,
     bool? autoBackupGoogleDrive,
@@ -606,6 +609,7 @@ class AppSettings {
       enableStaffOvertimeAlert: enableStaffOvertimeAlert ?? this.enableStaffOvertimeAlert,
       staffOvertimeMinutes: staffOvertimeMinutes ?? this.staffOvertimeMinutes,
       billingRoundingMode: billingRoundingMode ?? this.billingRoundingMode,
+      staffBillingRoundingMode: staffBillingRoundingMode ?? this.staffBillingRoundingMode,
       autoDownloadUpdate: autoDownloadUpdate ?? this.autoDownloadUpdate,
       updateRepo: updateRepo ?? this.updateRepo,
       autoBackupGoogleDrive: autoBackupGoogleDrive ?? this.autoBackupGoogleDrive,

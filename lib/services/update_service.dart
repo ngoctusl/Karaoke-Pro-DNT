@@ -297,7 +297,7 @@ class UpdateService {
           status: hasLocalApk ? UpdateStatus.readyToInstall : UpdateStatus.error,
           errorMessage: hasLocalApk
               ? null
-              : 'Mất kết nối mạng. Vui lòng bật Wi-Fi hoặc 4G/5G để tải bản cập nhật bắt buộc.',
+              : 'Mất kết nối mạng. Vui lòng bật Wi-Fi hoặc 4G/5G để tải bản buộc cập nhật.',
           isForcedLocked: true,
         );
       } else if (!silent) {
@@ -388,7 +388,7 @@ class UpdateService {
         _lastNotifiedVersion = ver;
         await NativeBridge.showOvertimeNotification(
           id: 9002,
-          title: 'Bắt buộc cập nhật Karaoke Pro v$ver',
+          title: 'Buộc cập nhật Karaoke Pro v$ver',
           body: 'Bản mới đã tải xong. Hãy cài đặt ngay để tiếp tục sử dụng ứng dụng.',
         );
       }

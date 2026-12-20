@@ -63,13 +63,7 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.app_version }}-${{ github.run_number }}
           name: Karaoke Pro - DNT v${{ steps.version.outputs.app_version }} (Build ${{ github.run_number }})
-          body: |
-            Bản dựng tự động cho Android (arm64-v8a).
-            - Quản lý phòng hát, nhân viên theo giờ, đồ ăn/đồ dùng theo số lượng.
-            - Đăng nhập tài khoản Google.
-            - In hóa đơn máy in nhiệt Bluetooth / LAN ESC/POS.
-            - Báo cáo theo tuần/tháng/năm/khoảng thời gian, xuất CSV/PDF & chia sẻ.
-            - Cảnh báo nhắc nhở quá giờ hoạt động.
+          body_path: RELEASE_NOTES.md
           files: Karaoke-Pro-DNT-v*.apk
           draft: false
           prerelease: false

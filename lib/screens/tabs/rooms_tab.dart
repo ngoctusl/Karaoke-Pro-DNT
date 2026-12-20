@@ -179,15 +179,19 @@ class RoomsTab extends StatelessWidget {
     }
   }
 
-  double _calcSessionEstimate(ActiveSessionDetail detail, String roundingMode) {
+  double _calcSessionEstimate(
+    ActiveSessionDetail detail,
+    String roomRoundingMode,
+    String staffRoundingMode,
+  ) {
     final roomFee = calculateHourlyCharge(
       detail.session.elapsed(now),
       detail.session.hourlyRate,
-      roundingMode,
+      roomRoundingMode,
     );
     double staffFee = 0;
     for (final st in detail.staffEntries) {
-      staffFee += calculateHourlyCharge(st.elapsed(now), st.hourlyRate, roundingMode);
+      staffFee += calculateHourlyCharge(st.elapsed(now), st.hourlyRate, staffRoundingMode);
     }
     double itemFee = 0;
     for (final it in detail.itemEntries) {
@@ -205,7 +209,7 @@ class RoomsTab extends StatelessWidget {
 
     double totalActiveEstimate = 0;
     for (final d in activeSessions) {
-      totalActiveEstimate += _calcSessionEstimate(d, settings.billingRoundingMode);
+      totalActiveEstimate += _calcSessionEstimate(d, settings.billingRoundingMode, settings.staffBillingRoundingMode);
     }
 
     return RefreshIndicator(
@@ -319,7 +323,7 @@ class RoomsTab extends StatelessWidget {
               final elapsed = detail.session.elapsed(now);
               final isOvertime = settings.enableRoomOvertimeAlert &&
                   elapsed.inMinutes >= settings.roomOvertimeMinutes;
-              final estTotal = _calcSessionEstimate(detail, settings.billingRoundingMode);
+              final estTotal = _calcSessionEstimate(detail, settings.billingRoundingMode, settings.staffBillingRoundingMode);
               final accentColor = isOvertime ? const Color(0xFFDC2626) : const Color(0xFFEA580C);
 
               return Container(

@@ -88,7 +88,7 @@ class StaffTab extends StatelessWidget {
     final estFee = calculateHourlyCharge(
       elapsed,
       item.entry.hourlyRate,
-      settings.billingRoundingMode,
+      settings.staffBillingRoundingMode,
     );
 
     await showModalBottomSheet<void>(
@@ -285,7 +285,7 @@ class StaffTab extends StatelessWidget {
               final fee = calculateHourlyCharge(
                 elapsed,
                 item.entry.hourlyRate,
-                settings.billingRoundingMode,
+                settings.staffBillingRoundingMode,
               );
               final accent = isOvertime ? const Color(0xFFDC2626) : const Color(0xFFEA580C);
 

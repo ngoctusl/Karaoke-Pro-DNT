@@ -39,7 +39,9 @@ String formatMinutesVi(int totalMinutes) {
 }
 
 /// Calculates hourly fee based on billing rounding mode:
-/// - 'exact': exact by minute (minimum 1 minute if > 0 seconds)
+/// - 'hour': round up to full hour (crossing 1:00:00 -> bills 2 hours)
+/// - 'exact': round up to full minute (crossing 0:01:00 -> bills 2 minutes)
+/// - 'second': exact down to every second
 /// - 'block15': round up to 15-minute blocks
 /// - 'block30': round up to 30-minute blocks
 /// - 'min60': minimum 60 minutes, then exact by minute
@@ -52,23 +54,31 @@ double calculateHourlyCharge(
   final rawSeconds = duration.inSeconds < 0 ? 0 : duration.inSeconds;
   if (rawSeconds == 0) return 0;
 
-  int billableMinutes = (rawSeconds / 60).ceil();
-  switch (roundingMode) {
-    case 'block15':
-      billableMinutes = ((billableMinutes + 14) ~/ 15) * 15;
-      break;
-    case 'block30':
-      billableMinutes = ((billableMinutes + 29) ~/ 30) * 30;
-      break;
-    case 'min60':
-      if (billableMinutes < 60) billableMinutes = 60;
-      break;
-    case 'exact':
-    default:
-      break;
+  double rawAmount;
+  if (roundingMode == 'second') {
+    rawAmount = (rawSeconds / 3600.0) * hourlyRate;
+  } else if (roundingMode == 'hour') {
+    final billableHours = (rawSeconds / 3600).ceil();
+    rawAmount = billableHours * hourlyRate;
+  } else {
+    int billableMinutes = (rawSeconds / 60).ceil();
+    switch (roundingMode) {
+      case 'block15':
+        billableMinutes = ((billableMinutes + 14) ~/ 15) * 15;
+        break;
+      case 'block30':
+        billableMinutes = ((billableMinutes + 29) ~/ 30) * 30;
+        break;
+      case 'min60':
+        if (billableMinutes < 60) billableMinutes = 60;
+        break;
+      case 'exact':
+      default:
+        break;
+    }
+    rawAmount = (billableMinutes / 60.0) * hourlyRate;
   }
 
-  final rawAmount = (billableMinutes / 60.0) * hourlyRate;
   // Round to nearest 1,000 VND for practical cash checkout if >= 1000, else nearest 100
   if (rawAmount >= 1000) {
     return (rawAmount / 1000).round() * 1000.0;
@@ -78,15 +88,19 @@ double calculateHourlyCharge(
 
 String roundingModeLabel(String mode) {
   switch (mode) {
+    case 'hour':
+      return 'Theo giờ (qua giờ tính giờ tiếp)';
+    case 'second':
+      return 'Theo giây (chính xác từng giây)';
     case 'block15':
-      return 'Làm tròn theo block 15 phút';
+      return 'Làm tròn block 15 phút';
     case 'block30':
-      return 'Làm tròn theo block 30 phút';
+      return 'Làm tròn block 30 phút';
     case 'min60':
-      return 'Tối thiểu 1 giờ, sau đó tính từng phút';
+      return 'Tối thiểu 1 giờ, sau đó theo phút';
     case 'exact':
     default:
-      return 'Chính xác theo từng phút';
+      return 'Theo phút (qua phút tính phút tiếp)';
   }
 }
 
