@@ -140,6 +140,159 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
     }
   }
 
+  String _buildVietQrDeeplink(VipOrder order, {String? appId}) {
+    final params = <String, String>{
+      if (appId != null && appId.isNotEmpty) 'app': appId,
+      'ba': '${order.accountNumber}@mb',
+      'am': order.amount.toString(),
+      'tn': order.code,
+    };
+    return Uri.https('dl.vietqr.io', '/pay', params).toString();
+  }
+
+  Future<void> _openBankApp(VipOrder order, _BankAppOption bank) async {
+    final link = _buildVietQrDeeplink(order, appId: bank.appId);
+    try {
+      await NativeBridge.openExternalUrl(link);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Không mở được ${bank.name}. Bạn hãy thử nút "Lưu ảnh QR" hoặc "Chia sẻ QR" nhé.',
+          ),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  void _showBankPickerSheet(VipOrder order) {
+    final genericLink = _buildVietQrDeeplink(order);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Chọn app ngân hàng để thanh toán',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Số tiền ${formatVnd(order.amount)} • Nội dung: ${order.code}',
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 17),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Không sửa hoặc xóa nội dung chuyển khoản để VIP tự kích hoạt ngay.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF991B1B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    itemCount: _kBankAppOptions.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 2.35,
+                    ),
+                    itemBuilder: (_, i) {
+                      final bank = _kBankAppOptions[i];
+                      return InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _openBankApp(order, bank);
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF9FAFB),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                bank.shortName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: Color(0xFF1F2937),
+                                ),
+                              ),
+                              Text(
+                                bank.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _copy('link thanh toán VietQR', genericLink);
+                    },
+                    icon: const Icon(Icons.link_rounded, size: 18),
+                    label: const Text('Sao chép link thanh toán VietQR'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _startPolling(String code) {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
@@ -528,6 +681,19 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: FilledButton.icon(
+              onPressed: () => _showBankPickerSheet(order),
+              icon: const Icon(Icons.account_balance_rounded, size: 19),
+              label: const Text(
+                'Mở App Ngân hàng (VietQR)',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -574,7 +740,48 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
           const SizedBox(height: 12),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFCA5A5), width: 1.2),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'QUAN TRỌNG: Giữ nguyên nội dung chuyển khoản!',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF991B1B),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Không xóa hoặc sửa mã "${order.code}" để hệ thống tự kích hoạt VIP trong 3–5 giây. Nếu ghi sai, bạn cần gửi ảnh giao dịch qua Zalo 0345511996 để được hỗ trợ mở khóa thủ công.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.35,
+                          color: Color(0xFF7F1D1D),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: const Color(0xFFEEF2FF),
               borderRadius: BorderRadius.circular(10),
@@ -582,14 +789,14 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
             child: const Row(
               children: [
                 SizedBox(
-                  width: 16,
-                  height: 16,
+                  width: 14,
+                  height: 14,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF4F46E5)),
                 ),
-                SizedBox(width: 10),
+                SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Giữ nguyên nội dung chuyển khoản. App tự mở khóa VIP sau 3–5 giây khi nhận tiền.',
+                    'Đang tự động kiểm tra giao dịch mỗi 3 giây...',
                     style: TextStyle(fontSize: 12, color: Color(0xFF3730A3)),
                   ),
                 ),
@@ -662,3 +869,30 @@ class _BenefitRow extends StatelessWidget {
     );
   }
 }
+
+class _BankAppOption {
+  final String appId;
+  final String shortName;
+  final String name;
+
+  const _BankAppOption({
+    required this.appId,
+    required this.shortName,
+    required this.name,
+  });
+}
+
+const List<_BankAppOption> _kBankAppOptions = [
+  _BankAppOption(appId: 'mb', shortName: 'MB', name: 'MB Bank'),
+  _BankAppOption(appId: 'vcb', shortName: 'VCB', name: 'Vietcombank'),
+  _BankAppOption(appId: 'tcb', shortName: 'TCB', name: 'Techcombank'),
+  _BankAppOption(appId: 'bidv', shortName: 'BIDV', name: 'BIDV'),
+  _BankAppOption(appId: 'icb', shortName: 'VTB', name: 'VietinBank'),
+  _BankAppOption(appId: 'vba', shortName: 'AGB', name: 'Agribank'),
+  _BankAppOption(appId: 'acb', shortName: 'ACB', name: 'ACB'),
+  _BankAppOption(appId: 'tpb', shortName: 'TPB', name: 'TPBank'),
+  _BankAppOption(appId: 'vpb', shortName: 'VPB', name: 'VPBank'),
+  _BankAppOption(appId: 'stb', shortName: 'STB', name: 'Sacombank'),
+  _BankAppOption(appId: 'vib', shortName: 'VIB', name: 'VIB'),
+  _BankAppOption(appId: 'hdb', shortName: 'HDB', name: 'HDBank'),
+];

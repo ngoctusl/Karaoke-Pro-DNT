@@ -140,6 +140,14 @@ class MainActivity : FlutterActivity() {
                         saveImageToGallery(fileName, bytes, result)
                     }
                 }
+                "openExternalUrl" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "Thiếu liên kết cần mở.", null)
+                    } else {
+                        openExternalUrl(url, result)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -225,6 +233,18 @@ class MainActivity : FlutterActivity() {
             }
         } catch (e: Exception) {
             result.error("SAVE_ERROR", "Không lưu được ảnh QR: ${e.message}", null)
+        }
+    }
+
+    private fun openExternalUrl(url: String, result: MethodChannel.Result) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("OPEN_URL_ERROR", "Không mở được ứng dụng ngân hàng: ${e.message}", null)
         }
     }
 

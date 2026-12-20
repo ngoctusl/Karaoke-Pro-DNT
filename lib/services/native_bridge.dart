@@ -65,6 +65,10 @@ class NativeBridge {
     return res ?? fileName;
   }
 
+  static Future<void> openExternalUrl(String url) async {
+    await _channel.invokeMethod('openExternalUrl', {'url': url});
+  }
+
   static Future<String> installApk(String filePath) async {
     final res = await _channel.invokeMethod<String>('installApk', {'path': filePath});
     return res ?? 'OK';
