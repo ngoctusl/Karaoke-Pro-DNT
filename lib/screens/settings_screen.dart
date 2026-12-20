@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../app_version.dart';
@@ -503,146 +504,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
     final listView = ListView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 36),
+        padding: EdgeInsets.fromLTRB(14, 12, 14, widget.embedded ? 88 : 36),
         children: [
-          // 1. Version & Mandatory Update
-          _groupCard(
-            icon: Icons.system_update_rounded,
-            title: 'Phiên bản ứng dụng',
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Karaoke Pro - DNT', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                      SizedBox(height: 2),
-                      Text(
-                        'Phiên bản: v$kAppVersion (Build $kAppBuildNumber)',
-                        style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
-                      ),
-                    ],
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () {
-                      UpdateService.instance.checkForUpdates(silent: false);
-                      UpdateDialog.show(context);
-                    },
-                    icon: const Icon(Icons.refresh_rounded, size: 17),
-                    label: const Text('Kiểm tra'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Tự động phát hiện và yêu cầu cập nhật ngay khi có bản mới.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-              ),
-            ],
-          ),
-
-          // 2. Account & Google Drive Sync
-          _groupCard(
-            icon: Icons.cloud_done_rounded,
-            title: 'Tài khoản & Đồng bộ Google Drive',
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: const Color(0xFF4F46E5).withAlpha(24),
-                    child: Icon(
-                      user?.isGoogleAccount == true ? Icons.g_mobiledata_rounded : Icons.person_rounded,
-                      color: const Color(0xFF4F46E5),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user?.displayName ?? 'Chưa đăng nhập',
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                        ),
-                        Text(
-                          user?.email ?? '',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      await AuthService.instance.signOut();
-                      if (!mounted) return;
-                      if (!widget.embedded) {
-                        Navigator.of(context).pop();
-                      }
-                      widget.onSignedOut();
-                    },
-                    child: const Text('Đăng xuất'),
-                  ),
-                ],
-              ),
-              const Divider(height: 18, color: Color(0xFFF3F4F6)),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text('Tự động sao lưu lên Google Drive', style: TextStyle(fontSize: 14)),
-                subtitle: const Text('Lưu tự động sau mỗi lần thanh toán hoặc sửa danh mục', style: TextStyle(fontSize: 12)),
-                value: _s.autoBackupGoogleDrive,
-                onChanged: (v) => setState(() => _s = _s.copyWith(autoBackupGoogleDrive: v)),
-              ),
-              ValueListenableBuilder<DateTime?>(
-                valueListenable: DriveSyncService.instance.lastSyncTime,
-                builder: (_, lastSync, __) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    lastSync == null
-                        ? 'Trạng thái: Chưa đồng bộ lên Drive'
-                        : 'Đồng bộ gần nhất: ${formatDateTime(lastSync)}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                  ),
-                ),
-              ),
-              ValueListenableBuilder<bool>(
-                valueListenable: DriveSyncService.instance.isSyncing,
-                builder: (_, syncing, __) => Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        onPressed: syncing ? null : _backupDriveNow,
-                        icon: syncing
-                            ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.cloud_upload_rounded, size: 17),
-                        label: const Text('Sao lưu Drive'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: syncing ? null : _restoreDriveNow,
-                        icon: const Icon(Icons.cloud_download_rounded, size: 17),
-                        label: const Text('Khôi phục'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton.icon(
-                  onPressed: _exportBackup,
-                  icon: const Icon(Icons.file_download_outlined, size: 18),
-                  label: const Text('Xuất tệp sao lưu thủ công (JSON)'),
-                ),
-              ),
-            ],
-          ),
-
           // 2.5. VIP Subscription Status
           ValueListenableBuilder<VipState>(
             valueListenable: VipService.instance.state,
@@ -969,6 +832,189 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ],
+          ),
+
+          // 5. Collapsed Account & Google Drive Sync
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                initiallyExpanded: false,
+                tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                leading: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: const Color(0xFF4F46E5).withAlpha(24),
+                  child: Icon(
+                    user?.isGoogleAccount == true ? Icons.g_mobiledata_rounded : Icons.person_rounded,
+                    color: const Color(0xFF4F46E5),
+                  ),
+                ),
+                title: const Text(
+                  'Tài khoản & Đồng bộ Drive',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: Color(0xFF111827)),
+                ),
+                subtitle: Text(
+                  user?.email ?? 'Chưa đăng nhập',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                ),
+                children: [
+                  const Divider(height: 12, color: Color(0xFFF3F4F6)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              user?.displayName ?? 'Chưa đăng nhập',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                            ),
+                            Text(
+                              user?.email ?? '',
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await AuthService.instance.signOut();
+                          if (!mounted) return;
+                          if (!widget.embedded) {
+                            Navigator.of(context).pop();
+                          }
+                          widget.onSignedOut();
+                        },
+                        child: const Text('Đăng xuất'),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 16, color: Color(0xFFF3F4F6)),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Tự động sao lưu lên Google Drive', style: TextStyle(fontSize: 13.5)),
+                    subtitle: const Text('Lưu tự động sau mỗi lần thanh toán hoặc sửa danh mục', style: TextStyle(fontSize: 12)),
+                    value: _s.autoBackupGoogleDrive,
+                    onChanged: (v) => setState(() => _s = _s.copyWith(autoBackupGoogleDrive: v)),
+                  ),
+                  ValueListenableBuilder<DateTime?>(
+                    valueListenable: DriveSyncService.instance.lastSyncTime,
+                    builder: (_, lastSync, __) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          lastSync == null
+                              ? 'Trạng thái: Chưa đồng bộ lên Drive'
+                              : 'Đồng bộ gần nhất: ${formatDateTime(lastSync)}',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: DriveSyncService.instance.isSyncing,
+                    builder: (_, syncing, __) => Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: syncing ? null : _backupDriveNow,
+                            icon: syncing
+                                ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.cloud_upload_rounded, size: 17),
+                            label: const Text('Sao lưu Drive'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: syncing ? null : _restoreDriveNow,
+                            icon: const Icon(Icons.cloud_download_rounded, size: 17),
+                            label: const Text('Khôi phục'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: _exportBackup,
+                      icon: const Icon(Icons.file_download_outlined, size: 18),
+                      label: const Text('Xuất tệp sao lưu thủ công (JSON)'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // 6. Compact App Version & Zalo Contact Footer
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Karaoke Pro - DNT • v$kAppVersion ($kAppBuildNumber)',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF111827)),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Ứng dụng luôn tự động cập nhật bản mới nhất',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+                      ),
+                    ],
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    Clipboard.setData(const ClipboardData(text: '0345511996'));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Đã sao chép Zalo liên hệ: 0345511996')),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.chat_rounded, size: 15, color: Color(0xFF1D4ED8)),
+                        SizedBox(width: 5),
+                        Text(
+                          'Zalo: 0345511996',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       );
