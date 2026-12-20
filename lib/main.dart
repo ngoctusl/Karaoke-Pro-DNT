@@ -7,6 +7,7 @@ import 'services/database_service.dart';
 import 'services/drive_sync_service.dart';
 import 'services/settings_service.dart';
 import 'services/update_service.dart';
+import 'services/vip_service.dart';
 import 'widgets/force_update_screen.dart';
 
 Future<void> main() async {
@@ -15,6 +16,7 @@ Future<void> main() async {
   await DatabaseService.instance.database;
   await UpdateService.instance.init();
   final restoredUser = await AuthService.instance.restoreSession();
+  await VipService.instance.init();
   runApp(KaraokeProApp(initialUser: restoredUser));
 }
 
@@ -50,6 +52,7 @@ class _KaraokeProAppState extends State<KaraokeProApp> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) {
       UpdateService.instance.checkForUpdates(silent: true);
       DriveSyncService.instance.syncWithDrive(silent: true);
+      VipService.instance.refreshStatus(silent: true);
     }
   }
 
@@ -126,11 +129,17 @@ class _KaraokeProAppState extends State<KaraokeProApp> with WidgetsBindingObserv
           }
           if (_user == null) {
             return LoginScreen(
-              onLoggedIn: (u) => setState(() => _user = u),
+              onLoggedIn: (u) {
+                setState(() => _user = u);
+                VipService.instance.refreshStatus(silent: true);
+              },
             );
           }
           return HomeScreen(
-            onSignedOut: () => setState(() => _user = null),
+            onSignedOut: () {
+              VipService.instance.clearOnSignOut();
+              setState(() => _user = null);
+            },
           );
         },
       ),

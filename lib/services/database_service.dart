@@ -204,20 +204,14 @@ class DatabaseService {
 
   Future<void> _seedInitialData(Database db) async {
     final sampleRooms = [
-      const KaraokeRoom(name: 'Phòng VIP 1', hourlyRate: 300000, unit: 'giờ', note: 'Phòng lớn 15-20 khách'),
-      const KaraokeRoom(name: 'Phòng VIP 2', hourlyRate: 250000, unit: 'giờ', note: 'Phòng VIP tiêu chuẩn'),
-      const KaraokeRoom(name: 'Phòng Thường 1', hourlyRate: 180000, unit: 'giờ', note: 'Phòng 8-10 khách'),
-      const KaraokeRoom(name: 'Phòng Thường 2', hourlyRate: 150000, unit: 'giờ', note: 'Phòng nhỏ 5-8 khách'),
+      const KaraokeRoom(name: 'Phòng 1', hourlyRate: 200000, unit: 'giờ', note: 'Phòng mặc định'),
     ];
     for (final r in sampleRooms) {
       await db.insert('rooms', r.toMap());
     }
 
     final sampleStaff = [
-      const StaffMember(name: 'Lan Anh', hourlyRate: 200000, unit: 'giờ', note: 'Phục vụ phòng'),
-      const StaffMember(name: 'Minh Thư', hourlyRate: 200000, unit: 'giờ', note: 'Phục vụ phòng'),
-      const StaffMember(name: 'Ngọc Hân', hourlyRate: 250000, unit: 'giờ', note: 'Phục vụ VIP'),
-      const StaffMember(name: 'Thảo Vy', hourlyRate: 200000, unit: 'giờ', note: 'Phục vụ phòng'),
+      const StaffMember(name: 'Nhân viên 1', hourlyRate: 200000, unit: 'giờ', note: 'Phục vụ phòng'),
     ];
     for (final s in sampleStaff) {
       await db.insert('staff', s.toMap());

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
+import '../../services/vip_service.dart';
+import '../vip_upgrade_screen.dart';
 import '../../utils/formatters.dart';
 
 class CatalogTab extends StatefulWidget {
@@ -37,6 +39,13 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
   }
 
   Future<void> _editRoom([KaraokeRoom? existing]) async {
+    if (existing == null && !VipService.instance.state.value.isVip && widget.rooms.length >= kFreeMaxRooms) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Bản miễn phí chỉ cho phép tối đa $kFreeMaxRooms phòng. Nâng cấp VIP để thêm không giới hạn số phòng!',
+      );
+      return;
+    }
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final rateCtrl = TextEditingController(
       text: existing != null ? existing.hourlyRate.round().toString() : '',
@@ -89,6 +98,13 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
   }
 
   Future<void> _editStaff([StaffMember? existing]) async {
+    if (existing == null && !VipService.instance.state.value.isVip && widget.staff.length >= kFreeMaxStaff) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Bản miễn phí chỉ cho phép tối đa $kFreeMaxStaff nhân viên. Nâng cấp VIP để thêm không giới hạn nhân viên!',
+      );
+      return;
+    }
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final rateCtrl = TextEditingController(
       text: existing != null ? existing.hourlyRate.round().toString() : '',
@@ -263,7 +279,9 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return ValueListenableBuilder<VipState>(
+      valueListenable: VipService.instance.state,
+      builder: (context, vip, _) => Column(
       children: [
         Container(
           color: Colors.white,
@@ -278,6 +296,36 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
             ],
           ),
         ),
+        if (!vip.isVip)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFBEB),
+              border: Border(bottom: BorderSide(color: Color(0xFFFDE68A))),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.workspace_premium_rounded, size: 18, color: Color(0xFFD97706)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Bản Free: tối đa $kFreeMaxRooms phòng & $kFreeMaxStaff nhân viên',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => VipUpgradeScreen.show(context),
+                  child: const Text('Nâng cấp VIP', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                ),
+              ],
+            ),
+          ),
         Expanded(
           child: TabBarView(
             controller: _tabCtrl,
@@ -339,6 +387,7 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
           ),
         ),
       ],
+    ),
     );
   }
 

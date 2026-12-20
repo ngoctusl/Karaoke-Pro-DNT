@@ -12,8 +12,10 @@ import '../services/overtime_monitor.dart';
 import '../services/printer_service.dart';
 import '../services/settings_service.dart';
 import '../services/update_service.dart';
+import '../services/vip_service.dart';
 import '../utils/formatters.dart';
 import '../widgets/update_dialog.dart';
+import 'vip_upgrade_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final VoidCallback onSignedOut;
@@ -444,6 +446,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
+          ),
+
+          // 2.5. VIP Subscription Status
+          ValueListenableBuilder<VipState>(
+            valueListenable: VipService.instance.state,
+            builder: (context, vip, _) {
+              final expText = vip.isOwner
+                  ? 'Quyền chủ sở hữu • Không giới hạn phòng & nhân viên'
+                  : vip.isVip
+                      ? (vip.expiresAt != null
+                          ? 'Hết hạn: ${formatDateTime(vip.expiresAt!)} (còn ${vip.daysLeft} ngày)'
+                          : 'Đang kích hoạt • Không giới hạn phòng & nhân viên')
+                      : 'Giới hạn tối đa $kFreeMaxRooms phòng & $kFreeMaxStaff nhân viên';
+              return _groupCard(
+                icon: Icons.workspace_premium_rounded,
+                title: 'Gói dịch vụ (VIP / Miễn phí)',
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: vip.isVip ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          vip.isVip ? Icons.verified_rounded : Icons.lock_open_rounded,
+                          color: vip.isVip ? const Color(0xFF15803D) : const Color(0xFFD97706),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              vip.planTitle,
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              expText,
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => VipUpgradeScreen.show(context),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: vip.isVip ? const Color(0xFF4F46E5) : const Color(0xFFD97706),
+                      ),
+                      icon: const Icon(Icons.workspace_premium_rounded, size: 18),
+                      label: Text(vip.isVip ? 'Xem / Gia hạn gói VIP' : 'Nâng cấp VIP (99k/tháng • 599k/năm)'),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
 
           // 3. Overtime Alerts & Billing Rounding

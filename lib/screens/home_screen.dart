@@ -9,8 +9,10 @@ import '../services/native_bridge.dart';
 import '../services/overtime_monitor.dart';
 import '../services/settings_service.dart';
 import '../services/update_service.dart';
+import '../services/vip_service.dart';
 import '../widgets/update_dialog.dart';
 import 'settings_screen.dart';
+import 'vip_upgrade_screen.dart';
 import 'tabs/catalog_tab.dart';
 import 'tabs/reports_tab.dart';
 import 'tabs/rooms_tab.dart';
@@ -183,6 +185,31 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               );
             },
+          ),
+          ValueListenableBuilder<VipState>(
+            valueListenable: VipService.instance.state,
+            builder: (context, vip, _) => Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: ActionChip(
+                onPressed: () => VipUpgradeScreen.show(context),
+                avatar: Icon(
+                  Icons.workspace_premium_rounded,
+                  size: 15,
+                  color: vip.isVip ? const Color(0xFF15803D) : const Color(0xFFD97706),
+                ),
+                label: Text(
+                  vip.isVip ? 'VIP' : 'Free',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: vip.isVip ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                  ),
+                ),
+                backgroundColor: vip.isVip ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                side: BorderSide.none,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 4),
