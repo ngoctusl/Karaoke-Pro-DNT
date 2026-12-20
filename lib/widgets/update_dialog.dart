@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../app_version.dart';
 import '../services/update_service.dart';
@@ -63,9 +64,21 @@ class UpdateDialog extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Đang tải phiên bản mới v${st.latestVersion ?? ""} ($pct%)...',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Đang tải bản mới v${st.latestVersion ?? ""}...',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      '$pct%',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 LinearProgressIndicator(value: st.progress > 0 ? st.progress : null),

@@ -121,11 +121,11 @@ class _KaraokeProAppState extends State<KaraokeProApp> with WidgetsBindingObserv
           ),
         ),
       ),
-      home: ValueListenableBuilder<UpdateState>(
-        valueListenable: UpdateService.instance.state,
-        builder: (context, updateState, _) {
-          if (updateState.isForcedLocked) {
-            return ForceUpdateScreen(updateState: updateState);
+      home: ValueListenableBuilder<bool>(
+        valueListenable: UpdateService.instance.isLocked,
+        builder: (context, locked, _) {
+          if (locked) {
+            return const ForceUpdateScreen();
           }
           if (_user == null) {
             return LoginScreen(

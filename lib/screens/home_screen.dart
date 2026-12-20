@@ -46,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
       DriveSyncService.instance.startBackgroundSync();
     });
     DriveSyncService.instance.syncVersion.addListener(_onRemoteSync);
+    VipService.instance.refreshStatus(silent: true);
     _refreshAll();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
@@ -104,27 +105,29 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
     final overtimeCount = _countOvertimeAlerts();
-    final titles = ['Phòng Karaoke', 'Nhân viên', 'Danh mục', 'Báo cáo'];
+    final titles = ['Phòng hát', 'Nhân viên', 'Danh mục', 'Báo cáo'];
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 12,
         title: Row(
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: Image.asset(
                 'assets/icon/app_icon.png',
-                width: 30,
-                height: 30,
+                width: 28,
+                height: 28,
                 fit: BoxFit.cover,
+                gaplessPlayback: true,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(titles[_tabIndex], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  Text(titles[_tabIndex], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5)),
                   if (user != null)
                     Text(
                       user.displayName,
@@ -158,6 +161,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 valueListenable: DriveSyncService.instance.hasPendingChanges,
                 builder: (context, pending, _) {
                   return IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                    padding: EdgeInsets.zero,
                     tooltip: pending
                         ? 'Đang chờ mạng để đồng bộ Google Drive'
                         : 'Đã đồng bộ Google Drive (bấm để đồng bộ ngay)',
@@ -190,41 +196,57 @@ class _HomeScreenState extends State<HomeScreen> {
             valueListenable: VipService.instance.state,
             builder: (context, vip, _) => Padding(
               padding: const EdgeInsets.only(right: 4),
-              child: ActionChip(
-                onPressed: () => VipUpgradeScreen.show(context),
-                avatar: Icon(
-                  Icons.workspace_premium_rounded,
-                  size: 15,
-                  color: vip.isVip ? const Color(0xFF15803D) : const Color(0xFFD97706),
-                ),
-                label: Text(
-                  vip.isVip ? 'VIP' : 'Free',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: vip.isVip ? const Color(0xFF15803D) : const Color(0xFFB45309),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => VipUpgradeScreen.show(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: vip.isVip ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 13.5,
+                        color: vip.isVip ? const Color(0xFF15803D) : const Color(0xFFD97706),
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        vip.isVip ? 'VIP' : 'Free',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: vip.isVip ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                backgroundColor: vip.isVip ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
-                side: BorderSide.none,
-                visualDensity: VisualDensity.compact,
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ActionChip(
-              onPressed: () {
+            padding: const EdgeInsets.only(right: 2),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
                 UpdateService.instance.checkForUpdates(silent: false);
                 UpdateDialog.show(context);
               },
-              label: const Text(
-                'v$kAppVersion',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF4F46E5)),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF2FF),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Text(
+                  'v$kAppVersion',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF4F46E5)),
+                ),
               ),
-              backgroundColor: const Color(0xFFEEF2FF),
-              side: BorderSide.none,
-              visualDensity: VisualDensity.compact,
             ),
           ),
           if (overtimeCount > 0)
@@ -242,8 +264,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           IconButton(
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            padding: const EdgeInsets.only(right: 4),
             tooltip: 'Cài đặt',
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(Icons.settings_outlined, size: 22),
             onPressed: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute(

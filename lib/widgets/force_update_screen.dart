@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../app_version.dart';
 import '../services/update_service.dart';
@@ -5,9 +6,7 @@ import '../services/update_service.dart';
 /// Full-screen non-dismissible gate that blocks app usage whenever a newer
 /// version has been detected until the user installs it (even if offline).
 class ForceUpdateScreen extends StatelessWidget {
-  final UpdateState updateState;
-
-  const ForceUpdateScreen({super.key, required this.updateState});
+  const ForceUpdateScreen({super.key});
 
   Future<void> _installNow(BuildContext context) async {
     try {
@@ -33,9 +32,6 @@ class ForceUpdateScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isDownloading = updateState.status == UpdateStatus.downloading;
-    final isReady = updateState.status == UpdateStatus.readyToInstall;
-    final pct = (updateState.progress * 100).round();
 
     return PopScope(
       canPop: false,
@@ -71,6 +67,7 @@ class ForceUpdateScreen extends StatelessWidget {
                           width: 78,
                           height: 78,
                           fit: BoxFit.cover,
+                          gaplessPlayback: true,
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -79,107 +76,137 @@ class ForceUpdateScreen extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _verPill('Hiện tại: v$kAppVersion', const Color(0xFFF3F4F6), const Color(0xFF4B5563)),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 6),
-                            child: Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF9CA3AF)),
-                          ),
-                          _verPill(
-                            'Bản mới: v${updateState.latestVersion ?? ""}',
-                            const Color(0xFFDCFCE7),
-                            const Color(0xFF15803D),
-                          ),
-                        ],
+                      const SizedBox(height: 10),
+                      ValueListenableBuilder<UpdateState>(
+                        valueListenable: UpdateService.instance.state,
+                        builder: (context, updateState, _) {
+                          final isDownloading = updateState.status == UpdateStatus.downloading;
+                          final isReady = updateState.status == UpdateStatus.readyToInstall;
+                          final pct = (updateState.progress * 100).round();
+
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _verPill('Hiện tại: v$kAppVersion', const Color(0xFFF3F4F6), const Color(0xFF4B5563)),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 6),
+                                    child: Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF9CA3AF)),
+                                  ),
+                                  _verPill(
+                                    'Bản mới: v${updateState.latestVersion ?? ""}',
+                                    const Color(0xFFDCFCE7),
+                                    const Color(0xFF15803D),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                isReady
+                                    ? 'Bản cập nhật mới nhất đã được tải sẵn về máy. Bạn cần cài đặt để tiếp tục sử dụng (toàn bộ dữ liệu được giữ nguyên).'
+                                    : isDownloading
+                                        ? 'Đang tự động tải bản cập nhật mới nhất về máy. Vui lòng giữ màn hình trong giây lát...'
+                                        : 'Ứng dụng đã có phiên bản mới buộc cập nhật. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 13.5, color: Color(0xFF4B5563), height: 1.45),
+                              ),
+                              if (updateState.releaseNotes != null && updateState.releaseNotes!.isNotEmpty) ...[
+                                const SizedBox(height: 14),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF9FAFB),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                                  ),
+                                  child: Text(
+                                    updateState.releaseNotes!,
+                                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151), height: 1.4),
+                                  ),
+                                ),
+                              ],
+                              if (isDownloading) ...[
+                                const SizedBox(height: 18),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: LinearProgressIndicator(
+                                    minHeight: 8,
+                                    value: updateState.progress > 0 ? updateState.progress : null,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '$pct%',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                    color: cs.primary,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ],
+                              if (updateState.errorMessage != null && !isDownloading) ...[
+                                const SizedBox(height: 14),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF2F2),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: const Color(0xFFFECACA)),
+                                  ),
+                                  child: Text(
+                                    updateState.errorMessage!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C)),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 22),
+                              if (isReady)
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 50,
+                                  child: FilledButton.icon(
+                                    onPressed: () => _installNow(context),
+                                    icon: const Icon(Icons.install_mobile_rounded),
+                                    label: Text(
+                                      'Cài đặt ngay (v${updateState.latestVersion ?? ""})',
+                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                )
+                              else if (!isDownloading)
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 50,
+                                  child: FilledButton.icon(
+                                    onPressed: () => UpdateService.instance.downloadLatestApk(),
+                                    icon: const Icon(Icons.download_rounded),
+                                    label: const Text(
+                                      'Tải bản cập nhật ngay',
+                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                )
+                              else
+                                const SizedBox(
+                                  width: double.infinity,
+                                  height: 50,
+                                  child: Center(
+                                    child: Text(
+                                      'Đang tải gói APK...',
+                                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Color(0xFF6B7280)),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        isReady
-                            ? 'Bản cập nhật mới nhất đã được tải sẵn về máy. Bạn cần cài đặt để tiếp tục sử dụng (toàn bộ dữ liệu được giữ nguyên).'
-                            : isDownloading
-                                ? 'Đang tự động tải bản cập nhật mới nhất ($pct%)...'
-                                : 'Ứng dụng đã có phiên bản mới buộc cập nhật. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 13.5, color: Color(0xFF4B5563), height: 1.45),
-                      ),
-                      if (updateState.releaseNotes != null && updateState.releaseNotes!.isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9FAFB),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
-                          ),
-                          child: Text(
-                            updateState.releaseNotes!,
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151), height: 1.4),
-                          ),
-                        ),
-                      ],
-                      if (isDownloading) ...[
-                        const SizedBox(height: 18),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: LinearProgressIndicator(
-                            minHeight: 8,
-                            value: updateState.progress > 0 ? updateState.progress : null,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '$pct%',
-                          style: TextStyle(fontWeight: FontWeight.bold, color: cs.primary),
-                        ),
-                      ],
-                      if (updateState.errorMessage != null && !isDownloading) ...[
-                        const SizedBox(height: 14),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFFECACA)),
-                          ),
-                          child: Text(
-                            updateState.errorMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C)),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 22),
-                      if (isReady)
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: FilledButton.icon(
-                            onPressed: () => _installNow(context),
-                            icon: const Icon(Icons.install_mobile_rounded),
-                            label: Text(
-                              'Cài đặt ngay (v${updateState.latestVersion ?? ""})',
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        )
-                      else if (!isDownloading)
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: FilledButton.icon(
-                            onPressed: () => UpdateService.instance.downloadLatestApk(),
-                            icon: const Icon(Icons.download_rounded),
-                            label: const Text(
-                              'Tải bản cập nhật ngay',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),

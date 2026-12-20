@@ -1,6 +1,7 @@
-### Nội dung cập nhật v1.0.8 (Build 9)
-- Ra mắt hệ thống **Gói Miễn phí (Free) & Nâng cấp VIP tự động qua VietQR (MB Bank + SePay)**:
-  - **Bản Free**: Cài mới khởi tạo sẵn **1 phòng** và **1 nhân viên** (giới hạn tối đa 1 phòng & 1 nhân viên), vẫn đầy đủ tính giờ, thực đơn, in hóa đơn nhiệt và đồng bộ Google Drive.
-  - **Bản VIP** (**99.000đ/tháng** hoặc **599.000đ/năm**): Mở khóa **không giới hạn phòng và nhân viên**, tạo mã QR chuyển khoản tự động kích hoạt ngay sau vài giây và lưu trạng thái offline khi mất mạng.
-- Thêm huy hiệu **VIP / Free** trên thanh tiêu đề, thẻ quản lý gói dịch vụ trong **Cài đặt** và thông báo nâng cấp trong tab **Danh mục**.
-- Giữ nguyên toàn bộ tính năng v1.0.7 (icon Karaoke Pro - DNT mới, tách cách tính tiền Phòng/Nhân viên, đồng bộ 2 chiều Google Drive nhiều máy và buộc cập nhật).
+### Nội dung cập nhật v1.0.9 (Build 10)
+- Sửa triệt để lỗi **nháy màn hình và nhảy chữ khi tải bản cập nhật**:
+  - Giới hạn tần suất cập nhật tiến độ tải APK (chỉ cập nhật theo từng % nguyên, tối thiểu 120ms/lần thay vì liên tục theo từng gói dữ liệu mạng).
+  - Tách riêng phần thanh tiến độ & số `%` bằng chữ số đều (`tabularFigures`), không còn vẽ lại toàn màn hình hay làm giật/nhảy dòng chữ và icon.
+  - Lưu file APK cập nhật vào bộ nhớ bền vững (`filesDir/updates`) tránh bị Android tự xóa trước khi cài đặt.
+- Tối ưu thanh tiêu đề **HomeScreen** gọn gàng hơn: không còn bị cắt chữ **`Phòng K...`**, hiển thị đẹp cả huy hiệu **VIP / Free** và phiên bản **v1.0.9**.
+- Tự động làm mới trạng thái **VIP** ngay khi mở màn hình chính để đảm bảo tài khoản chủ sở hữu và khách đã thanh toán hiển thị đúng tức thì.

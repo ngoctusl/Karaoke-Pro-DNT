@@ -65,7 +65,14 @@ class UpdateState {
 
 class UpdateService {
   static final UpdateService instance = UpdateService._();
-  UpdateService._();
+  UpdateService._() {
+    state.addListener(() {
+      final locked = state.value.isForcedLocked;
+      if (isLocked.value != locked) {
+        isLocked.value = locked;
+      }
+    });
+  }
 
   static const String _prefForcedVer = 'forced_update_version';
   static const String _prefForcedNotes = 'forced_update_notes';
@@ -73,6 +80,7 @@ class UpdateService {
   static const String _prefForcedUrl = 'forced_update_url';
 
   final ValueNotifier<UpdateState> state = ValueNotifier(const UpdateState());
+  final ValueNotifier<bool> isLocked = ValueNotifier(false);
   Timer? _pollTimer;
   String? _pendingDownloadUrl;
   String? _lastNotifiedVersion;
@@ -312,7 +320,7 @@ class UpdateService {
   }
 
   Future<File> _targetApkFile(String version) async {
-    final dir = await getTemporaryDirectory();
+    final dir = await getApplicationDocumentsDirectory();
     final updatesDir = Directory('${dir.path}/updates');
     if (!await updatesDir.exists()) {
       await updatesDir.create(recursive: true);
@@ -355,15 +363,24 @@ class UpdateService {
       final totalBytes = resp.contentLength;
       int received = 0;
 
+      int lastPct = -1;
+      int lastEmitMs = 0;
       await for (final chunk in resp) {
         sink.add(chunk);
         received += chunk.length;
         if (totalBytes > 0) {
-          state.value = state.value.copyWith(
-            status: UpdateStatus.downloading,
-            progress: (received / totalBytes).clamp(0.0, 1.0),
-            isForcedLocked: true,
-          );
+          final p = (received / totalBytes).clamp(0.0, 1.0);
+          final pct = (p * 100).round();
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (pct != lastPct && (nowMs - lastEmitMs >= 120 || pct >= 100)) {
+            lastPct = pct;
+            lastEmitMs = nowMs;
+            state.value = state.value.copyWith(
+              status: UpdateStatus.downloading,
+              progress: p,
+              isForcedLocked: true,
+            );
+          }
         }
       }
       await sink.flush();
