@@ -1148,7 +1148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
-                value: const ['detail', 'summary', 'merge_room', 'merge_surcharge'].contains(_s.receiptStaffDisplayMode)
+                value: const ['detail', 'masked_detail', 'summary', 'merge_room', 'merge_surcharge'].contains(_s.receiptStaffDisplayMode)
                     ? _s.receiptStaffDisplayMode
                     : 'detail',
                 decoration: const InputDecoration(
@@ -1157,7 +1157,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 items: const [
                   DropdownMenuItem(value: 'detail', child: Text('Chi tiết tên & giờ từng NV')),
-                  DropdownMenuItem(value: 'summary', child: Text('Gộp 1 dòng tế nhị (Phí dịch vụ)')),
+                  DropdownMenuItem(value: 'masked_detail', child: Text('Giữ giờ riêng, ẩn tên NV (đổi tên dịch vụ)')),
+                  DropdownMenuItem(value: 'summary', child: Text('Gộp chung 1 dòng (ẩn tên & giờ)')),
                   DropdownMenuItem(value: 'merge_room', child: Text('Gộp chung vào Tiền phòng (ẩn hoàn toàn)')),
                   DropdownMenuItem(value: 'merge_surcharge', child: Text('Gộp vào Phụ thu cuối hóa đơn')),
                 ],

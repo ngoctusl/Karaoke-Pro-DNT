@@ -325,7 +325,7 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
-                value: const ['detail', 'summary', 'merge_room', 'merge_surcharge'].contains(_s.receiptStaffDisplayMode)
+                value: const ['detail', 'masked_detail', 'summary', 'merge_room', 'merge_surcharge'].contains(_s.receiptStaffDisplayMode)
                     ? _s.receiptStaffDisplayMode
                     : 'detail',
                 decoration: const InputDecoration(
@@ -334,7 +334,8 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
                 ),
                 items: const [
                   DropdownMenuItem(value: 'detail', child: Text('Chi tiết tên & giờ từng nhân viên')),
-                  DropdownMenuItem(value: 'summary', child: Text('Gộp 1 dòng tế nhị (ẩn tên & giờ)')),
+                  DropdownMenuItem(value: 'masked_detail', child: Text('Giữ giờ riêng, ẩn tên NV (đổi tên dịch vụ)')),
+                  DropdownMenuItem(value: 'summary', child: Text('Gộp chung 1 dòng (ẩn tên & giờ)')),
                   DropdownMenuItem(value: 'merge_room', child: Text('Gộp chung vào Tiền phòng (ẩn hoàn toàn)')),
                   DropdownMenuItem(value: 'merge_surcharge', child: Text('Gộp vào Phụ thu cuối hóa đơn')),
                 ],
@@ -347,7 +348,9 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
                   }
                 },
               ),
-              if (_s.receiptStaffDisplayMode == 'summary' || _s.receiptStaffDisplayMode == 'merge_surcharge') ...[
+              if (_s.receiptStaffDisplayMode == 'masked_detail' ||
+                  _s.receiptStaffDisplayMode == 'summary' ||
+                  _s.receiptStaffDisplayMode == 'merge_surcharge') ...[
                 const SizedBox(height: 8),
                 TextField(
                   controller: _staffLabelCtrl,

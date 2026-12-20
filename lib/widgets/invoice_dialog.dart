@@ -25,20 +25,35 @@ class InvoicePreviewDialog extends StatefulWidget {
 class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
   bool _printing = false;
   late String _staffMode;
+  late TextEditingController _customLabelCtrl;
 
   @override
   void initState() {
     super.initState();
     final cur = SettingsService.instance.current;
-    _staffMode = const ['detail', 'summary', 'merge_room', 'merge_surcharge'].contains(cur.receiptStaffDisplayMode)
+    _staffMode = const ['detail', 'masked_detail', 'summary', 'merge_room', 'merge_surcharge']
+            .contains(cur.receiptStaffDisplayMode)
         ? cur.receiptStaffDisplayMode
         : (cur.showStaffDetailOnReceipt ? 'detail' : 'summary');
+    _customLabelCtrl = TextEditingController(
+      text: cur.receiptStaffCustomLabel.trim().isEmpty ? 'Phí dịch vụ' : cur.receiptStaffCustomLabel.trim(),
+    )..addListener(() {
+        if (mounted) setState(() {});
+      });
+  }
+
+  @override
+  void dispose() {
+    _customLabelCtrl.dispose();
+    super.dispose();
   }
 
   AppSettings _effectiveSettings() {
+    final label = _customLabelCtrl.text.trim().isEmpty ? 'Phí dịch vụ' : _customLabelCtrl.text.trim();
     return SettingsService.instance.current.copyWith(
       receiptStaffDisplayMode: _staffMode,
       showStaffDetailOnReceipt: _staffMode == 'detail',
+      receiptStaffCustomLabel: label,
     );
   }
 
@@ -107,9 +122,8 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
       effSettings,
       asciiOnly: false,
     );
-    final customLabel = effSettings.receiptStaffCustomLabel.trim().isEmpty
-        ? 'Phí dịch vụ'
-        : effSettings.receiptStaffCustomLabel.trim();
+    final showCustomLabelInput =
+        _staffMode == 'masked_detail' || _staffMode == 'summary' || _staffMode == 'merge_surcharge';
 
     return AlertDialog(
       title: Row(
@@ -142,11 +156,23 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
                   runSpacing: 6,
                   children: [
                     _modeChip('detail', 'Chi tiết NV'),
-                    _modeChip('summary', customLabel),
+                    _modeChip('masked_detail', 'Giữ giờ (ẩn tên)'),
+                    _modeChip('summary', 'Gộp 1 dòng'),
                     _modeChip('merge_room', 'Gộp tiền phòng'),
                     _modeChip('merge_surcharge', 'Gộp phụ thu'),
                   ],
                 ),
+                if (showCustomLabelInput) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _customLabelCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Tên dịch vụ thay thế trên hóa đơn',
+                      hintText: 'VD: Phí dịch vụ, Dịch vụ phòng, Phụ thu VIP',
+                      isDense: true,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
               ],
               Container(

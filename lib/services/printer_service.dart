@@ -43,6 +43,7 @@ class PrinterService {
   String _effectiveStaffMode(AppSettings settings) {
     switch (settings.receiptStaffDisplayMode) {
       case 'detail':
+      case 'masked_detail':
       case 'summary':
       case 'merge_room':
       case 'merge_surcharge':
@@ -105,7 +106,8 @@ class PrinterService {
 
     final staffMode = _effectiveStaffMode(settings);
     final staffLabel = _staffCustomLabel(settings);
-    final showStaffSection = inv.staffItems.isNotEmpty && (staffMode == 'detail' || staffMode == 'summary');
+    final showStaffSection = inv.staffItems.isNotEmpty &&
+        (staffMode == 'detail' || staffMode == 'masked_detail' || staffMode == 'summary');
     final displayRoomTotal = staffMode == 'merge_room' ? (inv.roomTotal + inv.staffTotal) : inv.roomTotal;
     final displaySurcharge = staffMode == 'merge_surcharge' ? (inv.surcharge + inv.staffTotal) : inv.surcharge;
 
@@ -124,6 +126,18 @@ class PrinterService {
         buf.writeln(s('2. PHỤC VỤ / NHÂN VIÊN'));
         for (final st in inv.staffItems) {
           buf.writeln(s(st.staffName));
+          buf.writeln(_padTwoCols(
+            s('  ${formatTime(st.startTime)}-${formatTime(st.endTime)} (${formatMinutesVi(st.durationMinutes)})'),
+            s(formatVnd(st.total)),
+            cols,
+          ));
+        }
+      } else if (staffMode == 'masked_detail') {
+        buf.writeln(s('2. ${staffLabel.toUpperCase()}'));
+        final multi = inv.staffItems.length > 1;
+        for (int i = 0; i < inv.staffItems.length; i++) {
+          final st = inv.staffItems[i];
+          buf.writeln(s(multi ? '$staffLabel ${i + 1}' : staffLabel));
           buf.writeln(_padTwoCols(
             s('  ${formatTime(st.startTime)}-${formatTime(st.endTime)} (${formatMinutesVi(st.durationMinutes)})'),
             s(formatVnd(st.total)),
@@ -263,7 +277,8 @@ class PrinterService {
 
     final staffMode = _effectiveStaffMode(settings);
     final staffLabel = _staffCustomLabel(settings);
-    final showStaffSection = inv.staffItems.isNotEmpty && (staffMode == 'detail' || staffMode == 'summary');
+    final showStaffSection = inv.staffItems.isNotEmpty &&
+        (staffMode == 'detail' || staffMode == 'masked_detail' || staffMode == 'summary');
     final displayRoomTotal = staffMode == 'merge_room' ? (inv.roomTotal + inv.staffTotal) : inv.roomTotal;
     final displaySurcharge = staffMode == 'merge_surcharge' ? (inv.surcharge + inv.staffTotal) : inv.surcharge;
 
@@ -288,6 +303,17 @@ class PrinterService {
       if (staffMode == 'detail') {
         for (final st in inv.staffItems) {
           line(st.staffName);
+          line(_padTwoCols(
+            _sanitize(' ${formatTime(st.startTime)}-${formatTime(st.endTime)} (${formatMinutesVi(st.durationMinutes)})', settings.printAsciiOnly),
+            _sanitize(formatVnd(st.total), settings.printAsciiOnly),
+            cols,
+          ));
+        }
+      } else if (staffMode == 'masked_detail') {
+        final multi = inv.staffItems.length > 1;
+        for (int i = 0; i < inv.staffItems.length; i++) {
+          final st = inv.staffItems[i];
+          line(multi ? '$staffLabel ${i + 1}' : staffLabel);
           line(_padTwoCols(
             _sanitize(' ${formatTime(st.startTime)}-${formatTime(st.endTime)} (${formatMinutesVi(st.durationMinutes)})', settings.printAsciiOnly),
             _sanitize(formatVnd(st.total), settings.printAsciiOnly),
