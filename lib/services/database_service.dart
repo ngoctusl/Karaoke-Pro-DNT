@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
 import 'drive_sync_service.dart';
+import 'settings_service.dart';
 
 class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
@@ -18,11 +20,62 @@ class DatabaseService {
     final fullPath = p.join(dbPath, 'karaoke_pro_dnt.db');
     _db = await openDatabase(
       fullPath,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
+    await _ensureSyncMetadata(_db!);
     return _db!;
+  }
+
+  final Random _rng = Random.secure();
+
+  String _nowIso() => DateTime.now().toUtc().toIso8601String();
+
+  String _newSyncUid(String prefix) {
+    final ts = DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36);
+    final rand = _rng.nextInt(0xFFFFFF).toRadixString(36).padLeft(5, '0');
+    return '${prefix}_${ts}_$rand';
+  }
+
+  Future<void> _addColumnIfMissing(Database db, String table, String column, String sqlType) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = info.any((row) => (row['name'] ?? '').toString() == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $sqlType');
+    }
+  }
+
+  Future<void> _ensureSyncMetadata(Database db) async {
+    const tables = [
+      ('rooms', 'rm'),
+      ('staff', 'st'),
+      ('menu_items', 'mi'),
+      ('room_sessions', 'rs'),
+      ('session_staff', 'ss'),
+      ('session_items', 'si'),
+    ];
+    for (final t in tables) {
+      await _addColumnIfMissing(db, t.$1, 'sync_uid', "TEXT NOT NULL DEFAULT ''");
+      await _addColumnIfMissing(db, t.$1, 'updated_at', "TEXT NOT NULL DEFAULT ''");
+      final rows = await db.query(t.$1, columns: ['id', 'sync_uid', 'updated_at']);
+      final now = _nowIso();
+      for (final r in rows) {
+        final uid = (r['sync_uid'] ?? '').toString();
+        final upd = (r['updated_at'] ?? '').toString();
+        if (uid.isEmpty || upd.isEmpty) {
+          await db.update(
+            t.$1,
+            {
+              if (uid.isEmpty) 'sync_uid': _newSyncUid(t.$2),
+              if (upd.isEmpty) 'updated_at': now,
+            },
+            where: 'id = ?',
+            whereArgs: [r['id']],
+          );
+        }
+      }
+    }
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -33,6 +86,9 @@ class DatabaseService {
       await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_sessions_status ON room_sessions(status)',
       );
+    }
+    if (oldVersion < 3) {
+      await _ensureSyncMetadata(db);
     }
   }
 
@@ -193,11 +249,13 @@ class DatabaseService {
 
   Future<int> saveRoom(KaraokeRoom room) async {
     final db = await database;
+    final map = room.toMap()..['updated_at'] = _nowIso();
     int id;
     if (room.id == null) {
-      id = await db.insert('rooms', room.toMap());
+      map['sync_uid'] = _newSyncUid('rm');
+      id = await db.insert('rooms', map);
     } else {
-      await db.update('rooms', room.toMap(), where: 'id = ?', whereArgs: [room.id]);
+      await db.update('rooms', map, where: 'id = ?', whereArgs: [room.id]);
       id = room.id!;
     }
     DriveSyncService.instance.triggerAutoBackupIfEnabled();
@@ -206,7 +264,7 @@ class DatabaseService {
 
   Future<void> deleteRoom(int id) async {
     final db = await database;
-    await db.update('rooms', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+    await db.update('rooms', {'is_active': 0, 'updated_at': _nowIso()}, where: 'id = ?', whereArgs: [id]);
     DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
@@ -223,11 +281,13 @@ class DatabaseService {
 
   Future<int> saveStaff(StaffMember staff) async {
     final db = await database;
+    final map = staff.toMap()..['updated_at'] = _nowIso();
     int id;
     if (staff.id == null) {
-      id = await db.insert('staff', staff.toMap());
+      map['sync_uid'] = _newSyncUid('st');
+      id = await db.insert('staff', map);
     } else {
-      await db.update('staff', staff.toMap(), where: 'id = ?', whereArgs: [staff.id]);
+      await db.update('staff', map, where: 'id = ?', whereArgs: [staff.id]);
       id = staff.id!;
     }
     DriveSyncService.instance.triggerAutoBackupIfEnabled();
@@ -236,7 +296,7 @@ class DatabaseService {
 
   Future<void> deleteStaff(int id) async {
     final db = await database;
-    await db.update('staff', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+    await db.update('staff', {'is_active': 0, 'updated_at': _nowIso()}, where: 'id = ?', whereArgs: [id]);
     DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
@@ -253,11 +313,13 @@ class DatabaseService {
 
   Future<int> saveMenuItem(MenuItemModel item) async {
     final db = await database;
+    final map = item.toMap()..['updated_at'] = _nowIso();
     int id;
     if (item.id == null) {
-      id = await db.insert('menu_items', item.toMap());
+      map['sync_uid'] = _newSyncUid('mi');
+      id = await db.insert('menu_items', map);
     } else {
-      await db.update('menu_items', item.toMap(), where: 'id = ?', whereArgs: [item.id]);
+      await db.update('menu_items', map, where: 'id = ?', whereArgs: [item.id]);
       id = item.id!;
     }
     DriveSyncService.instance.triggerAutoBackupIfEnabled();
@@ -266,7 +328,7 @@ class DatabaseService {
 
   Future<void> deleteMenuItem(int id) async {
     final db = await database;
-    await db.update('menu_items', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+    await db.update('menu_items', {'is_active': 0, 'updated_at': _nowIso()}, where: 'id = ?', whereArgs: [id]);
     DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
@@ -334,7 +396,8 @@ class DatabaseService {
   }) async {
     final db = await database;
     final now = DateTime.now();
-    return db.transaction((txn) async {
+    final newId = await db.transaction((txn) async {
+      final upd = _nowIso();
       final sessionId = await txn.insert('room_sessions', {
         'room_id': room.id,
         'room_name': room.name,
@@ -343,6 +406,8 @@ class DatabaseService {
         'end_time': null,
         'status': 'active',
         'note': note,
+        'sync_uid': _newSyncUid('rs'),
+        'updated_at': upd,
       });
 
       for (final s in initialStaff) {
@@ -354,6 +419,8 @@ class DatabaseService {
           'start_time': now.toIso8601String(),
           'end_time': null,
           'note': '',
+          'sync_uid': _newSyncUid('ss'),
+          'updated_at': upd,
         });
       }
 
@@ -368,15 +435,19 @@ class DatabaseService {
           'unit_price': item.unitPrice,
           'quantity': entry.value,
           'added_at': now.toIso8601String(),
+          'sync_uid': _newSyncUid('si'),
+          'updated_at': upd,
         });
         await txn.rawUpdate(
-          'UPDATE menu_items SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?',
-          [entry.value, item.id],
+          'UPDATE menu_items SET stock_quantity = MAX(0, stock_quantity - ?), updated_at = ? WHERE id = ?',
+          [entry.value, upd, item.id],
         );
       }
 
       return sessionId;
     });
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+    return newId;
   }
 
   Future<void> addStaffToSession(int sessionId, StaffMember staff) async {
@@ -389,17 +460,21 @@ class DatabaseService {
       'start_time': DateTime.now().toIso8601String(),
       'end_time': null,
       'note': '',
+      'sync_uid': _newSyncUid('ss'),
+      'updated_at': _nowIso(),
     });
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
   Future<void> endStaffShift(int sessionStaffEntryId) async {
     final db = await database;
     await db.update(
       'session_staff',
-      {'end_time': DateTime.now().toIso8601String()},
+      {'end_time': DateTime.now().toIso8601String(), 'updated_at': _nowIso()},
       where: 'id = ?',
       whereArgs: [sessionStaffEntryId],
     );
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
   Future<void> addOrIncrementSessionItem({
@@ -425,6 +500,8 @@ class DatabaseService {
             'unit_price': item.unitPrice,
             'quantity': deltaQty,
             'added_at': DateTime.now().toIso8601String(),
+            'sync_uid': _newSyncUid('si'),
+            'updated_at': _nowIso(),
           });
           await txn.rawUpdate(
             'UPDATE menu_items SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?',
@@ -444,7 +521,7 @@ class DatabaseService {
         } else {
           await txn.update(
             'session_items',
-            {'quantity': newQty},
+            {'quantity': newQty, 'updated_at': _nowIso()},
             where: 'id = ?',
             whereArgs: [row['id']],
           );
@@ -462,6 +539,7 @@ class DatabaseService {
         }
       }
     });
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
   Future<void> updateSessionItemQuantityByEntryId(int entryId, int deltaQty) async {
@@ -481,7 +559,7 @@ class DatabaseService {
           [currentQty, itemId],
         );
       } else {
-        await txn.update('session_items', {'quantity': newQty}, where: 'id = ?', whereArgs: [entryId]);
+        await txn.update('session_items', {'quantity': newQty, 'updated_at': _nowIso()}, where: 'id = ?', whereArgs: [entryId]);
         if (deltaQty > 0) {
           await txn.rawUpdate(
             'UPDATE menu_items SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?',
@@ -495,6 +573,7 @@ class DatabaseService {
         }
       }
     });
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
   Future<InvoiceRecord> checkoutSession({
@@ -570,9 +649,10 @@ class DatabaseService {
     );
 
     final insertedId = await db.transaction((txn) async {
+      final upd = _nowIso();
       await txn.update(
         'session_staff',
-        {'end_time': now.toIso8601String()},
+        {'end_time': now.toIso8601String(), 'updated_at': upd},
         where: 'session_id = ? AND end_time IS NULL',
         whereArgs: [detail.session.id],
       );
@@ -582,6 +662,7 @@ class DatabaseService {
           'end_time': now.toIso8601String(),
           'status': 'completed',
           'note': note,
+          'updated_at': upd,
         },
         where: 'id = ?',
         whereArgs: [detail.session.id],
@@ -633,61 +714,403 @@ class DatabaseService {
     return rows.map(InvoiceRecord.fromMap).toList();
   }
 
-  // ==================== BACKUP / RESTORE ====================
-  Future<String> exportFullBackupJson() async {
+  // ==================== BACKUP / RESTORE & MULTI-DEVICE SYNC ====================
+  Future<String> exportFullBackupJson({bool compact = true}) async {
     final db = await database;
-    final payload = {
-      'exported_at': DateTime.now().toIso8601String(),
-      'app': 'Karaoke Pro - DNT',
-      'schema_version': 2,
-      'rooms': await db.query('rooms'),
-      'staff': await db.query('staff'),
-      'menu_items': await db.query('menu_items'),
-      'invoices': await db.query('invoices'),
+    final rooms = await db.query('rooms');
+    final staff = await db.query('staff');
+    final menuItems = await db.query('menu_items');
+    final sessions = await db.query('room_sessions');
+    final sessionStaff = await db.query('session_staff');
+    final sessionItems = await db.query('session_items');
+    final invoices = await db.query('invoices');
+
+    final roomUidById = <int, String>{
+      for (final r in rooms) (r['id'] as num).toInt(): (r['sync_uid'] ?? '').toString(),
     };
-    return const JsonEncoder.withIndent('  ').convert(payload);
+    final staffUidById = <int, String>{
+      for (final s in staff) (s['id'] as num).toInt(): (s['sync_uid'] ?? '').toString(),
+    };
+    final itemUidById = <int, String>{
+      for (final m in menuItems) (m['id'] as num).toInt(): (m['sync_uid'] ?? '').toString(),
+    };
+    final sessionUidById = <int, String>{
+      for (final s in sessions) (s['id'] as num).toInt(): (s['sync_uid'] ?? '').toString(),
+    };
+
+    final enrichedSessions = sessions.map((s) {
+      final copy = Map<String, Object?>.from(s);
+      copy['room_sync_uid'] = roomUidById[(s['room_id'] as num?)?.toInt() ?? -1] ?? '';
+      return copy;
+    }).toList();
+
+    final enrichedSessionStaff = sessionStaff.map((s) {
+      final copy = Map<String, Object?>.from(s);
+      copy['session_sync_uid'] = sessionUidById[(s['session_id'] as num?)?.toInt() ?? -1] ?? '';
+      copy['staff_sync_uid'] = staffUidById[(s['staff_id'] as num?)?.toInt() ?? -1] ?? '';
+      return copy;
+    }).toList();
+
+    final enrichedSessionItems = sessionItems.map((s) {
+      final copy = Map<String, Object?>.from(s);
+      copy['session_sync_uid'] = sessionUidById[(s['session_id'] as num?)?.toInt() ?? -1] ?? '';
+      copy['item_sync_uid'] = itemUidById[(s['item_id'] as num?)?.toInt() ?? -1] ?? '';
+      return copy;
+    }).toList();
+
+    final payload = {
+      'exported_at': _nowIso(),
+      'app': 'Karaoke Pro - DNT',
+      'schema_version': 3,
+      'settings': SettingsService.instance.toSyncMap(),
+      'settings_updated_at': SettingsService.instance.settingsUpdatedAt,
+      'rooms': rooms,
+      'staff': staff,
+      'menu_items': menuItems,
+      'room_sessions': enrichedSessions,
+      'session_staff': enrichedSessionStaff,
+      'session_items': enrichedSessionItems,
+      'invoices': invoices,
+    };
+    return compact ? jsonEncode(payload) : const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  Future<Map<String, int>> importFullBackupJson(String jsonText) async {
+  /// Safe two-way multi-device merge (Last-Write-Wins per item + union of invoices).
+  /// Never blindly deletes local records created on this phone while offline.
+  Future<Map<String, int>> mergeFullBackupJson(String jsonText) async {
     final decoded = jsonDecode(jsonText);
     if (decoded is! Map<String, dynamic>) {
       throw Exception('Định dạng dữ liệu sao lưu không hợp lệ.');
     }
-    final rooms = (decoded['rooms'] as List<dynamic>?) ?? const [];
-    final staff = (decoded['staff'] as List<dynamic>?) ?? const [];
-    final items = (decoded['menu_items'] as List<dynamic>?) ?? const [];
-    final invoices = (decoded['invoices'] as List<dynamic>?) ?? const [];
+
+    int mergedChanges = 0;
+
+    // 1. Merge shop-wide settings if remote is newer
+    final remoteSettings = decoded['settings'];
+    final remoteSettingsUpdatedAt = (decoded['settings_updated_at'] ?? '').toString();
+    if (remoteSettings is Map<String, dynamic> && remoteSettingsUpdatedAt.isNotEmpty) {
+      final applied = await SettingsService.instance.applyFromSyncMap(
+        remoteSettings,
+        remoteSettingsUpdatedAt,
+      );
+      if (applied) mergedChanges++;
+    }
+
+    final remoteRooms = (decoded['rooms'] as List<dynamic>?) ?? const [];
+    final remoteStaff = (decoded['staff'] as List<dynamic>?) ?? const [];
+    final remoteItems = (decoded['menu_items'] as List<dynamic>?) ?? const [];
+    final remoteSessions = (decoded['room_sessions'] as List<dynamic>?) ?? const [];
+    final remoteSessionStaff = (decoded['session_staff'] as List<dynamic>?) ?? const [];
+    final remoteSessionItems = (decoded['session_items'] as List<dynamic>?) ?? const [];
+    final remoteInvoices = (decoded['invoices'] as List<dynamic>?) ?? const [];
 
     final db = await database;
     await db.transaction((txn) async {
-      await txn.delete('rooms');
-      await txn.delete('staff');
-      await txn.delete('menu_items');
-      await txn.delete('invoices');
+      final now = _nowIso();
 
-      for (final r in rooms) {
-        await txn.insert('rooms', Map<String, Object?>.from(r as Map),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+      // --- Rooms ---
+      final localRooms = await txn.query('rooms');
+      final roomByUid = <String, Map<String, Object?>>{};
+      final roomByName = <String, Map<String, Object?>>{};
+      for (final r in localRooms) {
+        final uid = (r['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) roomByUid[uid] = r;
+        roomByName[(r['name'] ?? '').toString()] = r;
       }
-      for (final s in staff) {
-        await txn.insert('staff', Map<String, Object?>.from(s as Map),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+      final roomIdByUid = <String, int>{};
+      final roomIdByName = <String, int>{};
+
+      for (final raw in remoteRooms) {
+        final m = Map<String, Object?>.from(raw as Map);
+        m.remove('id');
+        final uid = (m['sync_uid'] ?? '').toString();
+        final name = (m['name'] ?? '').toString();
+        final remoteUpd = (m['updated_at'] ?? '').toString();
+        final existing = (uid.isNotEmpty ? roomByUid[uid] : null) ?? roomByName[name];
+        if (existing == null) {
+          m['sync_uid'] = uid.isNotEmpty ? uid : _newSyncUid('rm');
+          m['updated_at'] = remoteUpd.isNotEmpty ? remoteUpd : now;
+          final newId = await txn.insert('rooms', m);
+          roomIdByUid[m['sync_uid'].toString()] = newId;
+          roomIdByName[name] = newId;
+          mergedChanges++;
+        } else {
+          final localId = (existing['id'] as num).toInt();
+          final localUpd = (existing['updated_at'] ?? '').toString();
+          if (remoteUpd.isNotEmpty && remoteUpd.compareTo(localUpd) > 0) {
+            m['sync_uid'] = (existing['sync_uid'] ?? '').toString().isNotEmpty
+                ? existing['sync_uid']
+                : (uid.isNotEmpty ? uid : _newSyncUid('rm'));
+            await txn.update('rooms', m, where: 'id = ?', whereArgs: [localId]);
+            mergedChanges++;
+          }
+          final finalUid = (existing['sync_uid'] ?? uid).toString();
+          if (finalUid.isNotEmpty) roomIdByUid[finalUid] = localId;
+          roomIdByName[name] = localId;
+        }
       }
-      for (final it in items) {
-        await txn.insert('menu_items', Map<String, Object?>.from(it as Map),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+      for (final r in await txn.query('rooms')) {
+        final id = (r['id'] as num).toInt();
+        final uid = (r['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) roomIdByUid[uid] = id;
+        roomIdByName[(r['name'] ?? '').toString()] = id;
       }
-      for (final inv in invoices) {
-        await txn.insert('invoices', Map<String, Object?>.from(inv as Map),
-            conflictAlgorithm: ConflictAlgorithm.replace);
+
+      // --- Staff ---
+      final localStaff = await txn.query('staff');
+      final staffByUid = <String, Map<String, Object?>>{};
+      final staffByName = <String, Map<String, Object?>>{};
+      for (final s in localStaff) {
+        final uid = (s['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) staffByUid[uid] = s;
+        staffByName[(s['name'] ?? '').toString()] = s;
+      }
+      final staffIdByUid = <String, int>{};
+      final staffIdByName = <String, int>{};
+
+      for (final raw in remoteStaff) {
+        final m = Map<String, Object?>.from(raw as Map);
+        m.remove('id');
+        final uid = (m['sync_uid'] ?? '').toString();
+        final name = (m['name'] ?? '').toString();
+        final remoteUpd = (m['updated_at'] ?? '').toString();
+        final existing = (uid.isNotEmpty ? staffByUid[uid] : null) ?? staffByName[name];
+        if (existing == null) {
+          m['sync_uid'] = uid.isNotEmpty ? uid : _newSyncUid('st');
+          m['updated_at'] = remoteUpd.isNotEmpty ? remoteUpd : now;
+          final newId = await txn.insert('staff', m);
+          staffIdByUid[m['sync_uid'].toString()] = newId;
+          staffIdByName[name] = newId;
+          mergedChanges++;
+        } else {
+          final localId = (existing['id'] as num).toInt();
+          final localUpd = (existing['updated_at'] ?? '').toString();
+          if (remoteUpd.isNotEmpty && remoteUpd.compareTo(localUpd) > 0) {
+            m['sync_uid'] = (existing['sync_uid'] ?? '').toString().isNotEmpty
+                ? existing['sync_uid']
+                : (uid.isNotEmpty ? uid : _newSyncUid('st'));
+            await txn.update('staff', m, where: 'id = ?', whereArgs: [localId]);
+            mergedChanges++;
+          }
+          final finalUid = (existing['sync_uid'] ?? uid).toString();
+          if (finalUid.isNotEmpty) staffIdByUid[finalUid] = localId;
+          staffIdByName[name] = localId;
+        }
+      }
+      for (final s in await txn.query('staff')) {
+        final id = (s['id'] as num).toInt();
+        final uid = (s['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) staffIdByUid[uid] = id;
+        staffIdByName[(s['name'] ?? '').toString()] = id;
+      }
+
+      // --- Menu Items ---
+      final localItems = await txn.query('menu_items');
+      final itemByUid = <String, Map<String, Object?>>{};
+      final itemByName = <String, Map<String, Object?>>{};
+      for (final it in localItems) {
+        final uid = (it['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) itemByUid[uid] = it;
+        itemByName[(it['name'] ?? '').toString()] = it;
+      }
+      final itemIdByUid = <String, int>{};
+      final itemIdByName = <String, int>{};
+
+      for (final raw in remoteItems) {
+        final m = Map<String, Object?>.from(raw as Map);
+        m.remove('id');
+        final uid = (m['sync_uid'] ?? '').toString();
+        final name = (m['name'] ?? '').toString();
+        final remoteUpd = (m['updated_at'] ?? '').toString();
+        final existing = (uid.isNotEmpty ? itemByUid[uid] : null) ?? itemByName[name];
+        if (existing == null) {
+          m['sync_uid'] = uid.isNotEmpty ? uid : _newSyncUid('mi');
+          m['updated_at'] = remoteUpd.isNotEmpty ? remoteUpd : now;
+          final newId = await txn.insert('menu_items', m);
+          itemIdByUid[m['sync_uid'].toString()] = newId;
+          itemIdByName[name] = newId;
+          mergedChanges++;
+        } else {
+          final localId = (existing['id'] as num).toInt();
+          final localUpd = (existing['updated_at'] ?? '').toString();
+          if (remoteUpd.isNotEmpty && remoteUpd.compareTo(localUpd) > 0) {
+            m['sync_uid'] = (existing['sync_uid'] ?? '').toString().isNotEmpty
+                ? existing['sync_uid']
+                : (uid.isNotEmpty ? uid : _newSyncUid('mi'));
+            await txn.update('menu_items', m, where: 'id = ?', whereArgs: [localId]);
+            mergedChanges++;
+          }
+          final finalUid = (existing['sync_uid'] ?? uid).toString();
+          if (finalUid.isNotEmpty) itemIdByUid[finalUid] = localId;
+          itemIdByName[name] = localId;
+        }
+      }
+      for (final it in await txn.query('menu_items')) {
+        final id = (it['id'] as num).toInt();
+        final uid = (it['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) itemIdByUid[uid] = id;
+        itemIdByName[(it['name'] ?? '').toString()] = id;
+      }
+
+      // --- Room Sessions ---
+      final localSessions = await txn.query('room_sessions');
+      final sessionByUid = <String, Map<String, Object?>>{};
+      final sessionByKey = <String, Map<String, Object?>>{};
+      for (final s in localSessions) {
+        final uid = (s['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) sessionByUid[uid] = s;
+        sessionByKey['${s['room_name']}|${s['start_time']}'] = s;
+      }
+      final sessionIdByUid = <String, int>{};
+
+      for (final raw in remoteSessions) {
+        final m = Map<String, Object?>.from(raw as Map);
+        final roomSyncUid = (m.remove('room_sync_uid') ?? '').toString();
+        m.remove('id');
+        final uid = (m['sync_uid'] ?? '').toString();
+        final roomName = (m['room_name'] ?? '').toString();
+        final startTime = (m['start_time'] ?? '').toString();
+        final key = '$roomName|$startTime';
+        final remoteStatus = (m['status'] ?? 'active').toString();
+        final remoteUpd = (m['updated_at'] ?? '').toString();
+        final mappedRoomId = (roomSyncUid.isNotEmpty ? roomIdByUid[roomSyncUid] : null) ??
+            roomIdByName[roomName] ??
+            (m['room_id'] as num?)?.toInt() ??
+            0;
+        m['room_id'] = mappedRoomId;
+
+        final existing = (uid.isNotEmpty ? sessionByUid[uid] : null) ?? sessionByKey[key];
+        if (existing == null) {
+          m['sync_uid'] = uid.isNotEmpty ? uid : _newSyncUid('rs');
+          m['updated_at'] = remoteUpd.isNotEmpty ? remoteUpd : now;
+          final newId = await txn.insert('room_sessions', m);
+          sessionIdByUid[m['sync_uid'].toString()] = newId;
+          mergedChanges++;
+        } else {
+          final localId = (existing['id'] as num).toInt();
+          final localStatus = (existing['status'] ?? 'active').toString();
+          final localUpd = (existing['updated_at'] ?? '').toString();
+          final shouldTakeRemote = (remoteStatus == 'completed' && localStatus != 'completed') ||
+              (remoteStatus == localStatus && remoteUpd.isNotEmpty && remoteUpd.compareTo(localUpd) > 0);
+          if (shouldTakeRemote) {
+            m['sync_uid'] = (existing['sync_uid'] ?? '').toString().isNotEmpty
+                ? existing['sync_uid']
+                : (uid.isNotEmpty ? uid : _newSyncUid('rs'));
+            await txn.update('room_sessions', m, where: 'id = ?', whereArgs: [localId]);
+            mergedChanges++;
+          }
+          final finalUid = (existing['sync_uid'] ?? uid).toString();
+          if (finalUid.isNotEmpty) sessionIdByUid[finalUid] = localId;
+        }
+      }
+
+      // --- Session Staff ---
+      final localSS = await txn.query('session_staff');
+      final ssByUid = <String, Map<String, Object?>>{};
+      for (final s in localSS) {
+        final uid = (s['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) ssByUid[uid] = s;
+      }
+      for (final raw in remoteSessionStaff) {
+        final m = Map<String, Object?>.from(raw as Map);
+        final sessionUid = (m.remove('session_sync_uid') ?? '').toString();
+        final staffUid = (m.remove('staff_sync_uid') ?? '').toString();
+        m.remove('id');
+        final mappedSessionId = sessionIdByUid[sessionUid];
+        if (mappedSessionId == null) continue;
+        m['session_id'] = mappedSessionId;
+        m['staff_id'] = (staffUid.isNotEmpty ? staffIdByUid[staffUid] : null) ??
+            staffIdByName[(m['staff_name'] ?? '').toString()] ??
+            (m['staff_id'] as num?)?.toInt() ??
+            0;
+
+        final uid = (m['sync_uid'] ?? '').toString();
+        final remoteUpd = (m['updated_at'] ?? '').toString();
+        final remoteEnd = m['end_time'];
+        final existing = uid.isNotEmpty ? ssByUid[uid] : null;
+        if (existing == null) {
+          m['sync_uid'] = uid.isNotEmpty ? uid : _newSyncUid('ss');
+          m['updated_at'] = remoteUpd.isNotEmpty ? remoteUpd : now;
+          await txn.insert('session_staff', m);
+          mergedChanges++;
+        } else {
+          final localId = (existing['id'] as num).toInt();
+          final localEnd = existing['end_time'];
+          final localUpd = (existing['updated_at'] ?? '').toString();
+          final shouldTakeRemote = (remoteEnd != null && localEnd == null) ||
+              (remoteUpd.isNotEmpty && remoteUpd.compareTo(localUpd) > 0);
+          if (shouldTakeRemote) {
+            await txn.update('session_staff', m, where: 'id = ?', whereArgs: [localId]);
+            mergedChanges++;
+          }
+        }
+      }
+
+      // --- Session Items ---
+      final localSI = await txn.query('session_items');
+      final siByUid = <String, Map<String, Object?>>{};
+      for (final s in localSI) {
+        final uid = (s['sync_uid'] ?? '').toString();
+        if (uid.isNotEmpty) siByUid[uid] = s;
+      }
+      for (final raw in remoteSessionItems) {
+        final m = Map<String, Object?>.from(raw as Map);
+        final sessionUid = (m.remove('session_sync_uid') ?? '').toString();
+        final itemUid = (m.remove('item_sync_uid') ?? '').toString();
+        m.remove('id');
+        final mappedSessionId = sessionIdByUid[sessionUid];
+        if (mappedSessionId == null) continue;
+        m['session_id'] = mappedSessionId;
+        m['item_id'] = (itemUid.isNotEmpty ? itemIdByUid[itemUid] : null) ??
+            itemIdByName[(m['item_name'] ?? '').toString()] ??
+            (m['item_id'] as num?)?.toInt() ??
+            0;
+
+        final uid = (m['sync_uid'] ?? '').toString();
+        final remoteUpd = (m['updated_at'] ?? '').toString();
+        final existing = uid.isNotEmpty ? siByUid[uid] : null;
+        if (existing == null) {
+          m['sync_uid'] = uid.isNotEmpty ? uid : _newSyncUid('si');
+          m['updated_at'] = remoteUpd.isNotEmpty ? remoteUpd : now;
+          await txn.insert('session_items', m);
+          mergedChanges++;
+        } else {
+          final localId = (existing['id'] as num).toInt();
+          final localUpd = (existing['updated_at'] ?? '').toString();
+          if (remoteUpd.isNotEmpty && remoteUpd.compareTo(localUpd) > 0) {
+            await txn.update('session_items', m, where: 'id = ?', whereArgs: [localId]);
+            mergedChanges++;
+          }
+        }
+      }
+
+      // --- Invoices (union by immutable invoice_code) ---
+      final localInvoices = await txn.query('invoices', columns: ['invoice_code']);
+      final existingCodes = localInvoices.map((r) => (r['invoice_code'] ?? '').toString()).toSet();
+      for (final raw in remoteInvoices) {
+        final m = Map<String, Object?>.from(raw as Map);
+        m.remove('id');
+        final code = (m['invoice_code'] ?? '').toString();
+        if (code.isEmpty || existingCodes.contains(code)) continue;
+        await txn.insert('invoices', m);
+        existingCodes.add(code);
+        mergedChanges++;
       }
     });
 
+    final totalRooms = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM rooms WHERE is_active = 1')) ?? 0;
+    final totalStaff = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM staff WHERE is_active = 1')) ?? 0;
+    final totalItems = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM menu_items WHERE is_active = 1')) ?? 0;
+    final totalInvoices = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM invoices')) ?? 0;
+
     return {
-      'rooms': rooms.length,
-      'staff': staff.length,
-      'items': items.length,
-      'invoices': invoices.length,
+      'rooms': totalRooms,
+      'staff': totalStaff,
+      'items': totalItems,
+      'invoices': totalInvoices,
+      'merged_changes': mergedChanges,
     };
   }
+
+  Future<Map<String, int>> importFullBackupJson(String jsonText) => mergeFullBackupJson(jsonText);
 }

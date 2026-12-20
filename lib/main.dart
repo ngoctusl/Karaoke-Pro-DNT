@@ -4,6 +4,7 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/auth_service.dart';
 import 'services/database_service.dart';
+import 'services/drive_sync_service.dart';
 import 'services/settings_service.dart';
 import 'services/update_service.dart';
 import 'widgets/force_update_screen.dart';
@@ -48,6 +49,7 @@ class _KaraokeProAppState extends State<KaraokeProApp> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       UpdateService.instance.checkForUpdates(silent: true);
+      DriveSyncService.instance.syncWithDrive(silent: true);
     }
   }
 

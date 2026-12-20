@@ -9,7 +9,6 @@ import '../services/native_bridge.dart';
 import '../services/overtime_monitor.dart';
 import '../services/settings_service.dart';
 import '../services/update_service.dart';
-import '../utils/formatters.dart';
 import '../widgets/update_dialog.dart';
 import 'settings_screen.dart';
 import 'tabs/catalog_tab.dart';
@@ -35,16 +34,17 @@ class _HomeScreenState extends State<HomeScreen> {
   List<ActiveSessionDetail> _activeSessions = [];
   DateTime _now = DateTime.now();
   Timer? _ticker;
-  bool _checkedCloudRestore = false;
 
   @override
   void initState() {
     super.initState();
     NativeBridge.requestPermissions();
     OvertimeMonitor.instance.start();
-    DriveSyncService.instance.init();
+    DriveSyncService.instance.init().then((_) {
+      DriveSyncService.instance.startBackgroundSync();
+    });
+    DriveSyncService.instance.syncVersion.addListener(_onRemoteSync);
     _refreshAll();
-    _checkAutoRestoreFromDrive();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
@@ -53,74 +53,15 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    DriveSyncService.instance.syncVersion.removeListener(_onRemoteSync);
+    DriveSyncService.instance.stopBackgroundSync();
     OvertimeMonitor.instance.stop();
     super.dispose();
   }
 
-  Future<void> _checkAutoRestoreFromDrive() async {
-    if (_checkedCloudRestore) return;
-    _checkedCloudRestore = true;
-    if (AuthService.instance.currentUser?.isGoogleAccount != true) return;
-
-    final localCount = await DatabaseService.instance.getInvoiceCount();
-    if (localCount > 0) return;
-
-    final backupInfo = await DriveSyncService.instance.findBackupOnDrive();
-    if (!mounted || backupInfo == null) return;
-
-    final timeStr = backupInfo.modifiedTime != null
-        ? formatDateTime(backupInfo.modifiedTime!)
-        : 'gần đây';
-
-    final shouldRestore = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.cloud_download_rounded),
-            SizedBox(width: 8),
-            Expanded(child: Text('Khôi phục dữ liệu Google Drive?')),
-          ],
-        ),
-        content: Text(
-          'Phát hiện bản sao lưu Karaoke Pro - DNT trên Google Drive của bạn '
-          '(cập nhật lúc $timeStr).\n\n'
-          'Bạn có muốn khôi phục toàn bộ phòng, nhân viên, đồ ăn và lịch sử hóa đơn về máy này ngay không?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Để sau'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            icon: const Icon(Icons.restore_rounded, size: 18),
-            label: const Text('Khôi phục ngay'),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldRestore == true) {
-      try {
-        final stats = await DriveSyncService.instance.restoreFromDrive();
-        await _refreshAll();
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Đã khôi phục ${stats['rooms']} phòng, ${stats['staff']} nhân viên, '
-              '${stats['items']} món và ${stats['invoices']} hóa đơn từ Google Drive!',
-            ),
-          ),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi khôi phục từ Google Drive: $e')),
-        );
-      }
-    }
+  void _onRemoteSync() {
+    if (!mounted) return;
+    _refreshAll();
   }
 
   Future<void> _refreshAll() async {
@@ -181,6 +122,51 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Divider(height: 1, color: Color(0xFFE5E7EB)),
         ),
         actions: [
+          ValueListenableBuilder<bool>(
+            valueListenable: DriveSyncService.instance.isSyncing,
+            builder: (context, syncing, _) {
+              if (syncing) {
+                return const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF4F46E5)),
+                  ),
+                );
+              }
+              return ValueListenableBuilder<bool>(
+                valueListenable: DriveSyncService.instance.hasPendingChanges,
+                builder: (context, pending, _) {
+                  return IconButton(
+                    tooltip: pending
+                        ? 'Đang chờ mạng để đồng bộ Google Drive'
+                        : 'Đã đồng bộ Google Drive (bấm để đồng bộ ngay)',
+                    icon: Icon(
+                      pending ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined,
+                      size: 20,
+                      color: pending ? const Color(0xFFD97706) : const Color(0xFF059669),
+                    ),
+                    onPressed: () async {
+                      try {
+                        await DriveSyncService.instance.syncWithDrive(silent: false, forcePush: true);
+                        await _refreshAll();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Đã đồng bộ dữ liệu với Google Drive!')),
+                        );
+                      } catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('$e')),
+                        );
+                      }
+                    },
+                  );
+                },
+              );
+            },
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: ActionChip(

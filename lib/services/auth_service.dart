@@ -9,6 +9,10 @@ class AuthService {
   static const String kDriveAppDataScope =
       'https://www.googleapis.com/auth/drive.appdata';
 
+  static const String _prefEmail = 'cached_google_email';
+  static const String _prefName = 'cached_google_name';
+  static const String _prefPhoto = 'cached_google_photo';
+
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     scopes: const ['email', 'profile', kDriveAppDataScope],
   );
@@ -29,30 +33,50 @@ class AuthService {
     }
   }
 
+  Future<void> _cacheGoogleUser(AppUser user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefEmail, user.email);
+    await prefs.setString(_prefName, user.displayName);
+    if (user.photoUrl != null && user.photoUrl!.isNotEmpty) {
+      await prefs.setString(_prefPhoto, user.photoUrl!);
+    } else {
+      await prefs.remove(_prefPhoto);
+    }
+  }
+
+  /// Restores an authenticated Google session.
+  /// If the device is temporarily offline, falls back to the last signed-in
+  /// Google account profile cached on disk so the bar keeps operating offline.
   Future<AppUser?> restoreSession() async {
     try {
       final account = await _googleSignIn.signInSilently();
       if (account != null) {
-        _currentUser = AppUser(
+        final user = AppUser(
           displayName: account.displayName ?? account.email,
           email: account.email,
           photoUrl: account.photoUrl,
           isGoogleAccount: true,
         );
-        return _currentUser;
+        _currentUser = user;
+        await _cacheGoogleUser(user);
+        return user;
       }
     } catch (_) {
-      // Ignore silent sign-in failure if Google OAuth SHA-1 is not yet registered.
+      // Device may be offline; fall through to cached Google profile below.
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final localEmail = prefs.getString('local_user_email');
-    final localName = prefs.getString('local_user_name');
-    if (localEmail != null && localEmail.isNotEmpty) {
+    // Clean up any legacy offline-mode keys from older versions
+    await prefs.remove('local_user_email');
+    await prefs.remove('local_user_name');
+
+    final cachedEmail = prefs.getString(_prefEmail);
+    if (cachedEmail != null && cachedEmail.isNotEmpty) {
       _currentUser = AppUser(
-        displayName: localName ?? 'Quản lý Karaoke',
-        email: localEmail,
-        isGoogleAccount: false,
+        displayName: prefs.getString(_prefName) ?? cachedEmail,
+        email: cachedEmail,
+        photoUrl: prefs.getString(_prefPhoto),
+        isGoogleAccount: true,
       );
       return _currentUser;
     }
@@ -63,32 +87,15 @@ class AuthService {
     final account = await _googleSignIn.signIn();
     if (account == null) return null; // User cancelled
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('local_user_email');
-    await prefs.remove('local_user_name');
-
-    _currentUser = AppUser(
+    final user = AppUser(
       displayName: account.displayName ?? account.email,
       email: account.email,
       photoUrl: account.photoUrl,
       isGoogleAccount: true,
     );
-    return _currentUser;
-  }
-
-  Future<AppUser> signInOfflineLocal({
-    String displayName = 'Quản lý quán',
-    String email = 'local@karaoke-dnt.vn',
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('local_user_name', displayName);
-    await prefs.setString('local_user_email', email);
-    _currentUser = AppUser(
-      displayName: displayName,
-      email: email,
-      isGoogleAccount: false,
-    );
-    return _currentUser!;
+    _currentUser = user;
+    await _cacheGoogleUser(user);
+    return user;
   }
 
   Future<void> signOut() async {
@@ -96,6 +103,9 @@ class AuthService {
       await _googleSignIn.signOut();
     } catch (_) {}
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefEmail);
+    await prefs.remove(_prefName);
+    await prefs.remove(_prefPhoto);
     await prefs.remove('local_user_email');
     await prefs.remove('local_user_name');
     _currentUser = null;

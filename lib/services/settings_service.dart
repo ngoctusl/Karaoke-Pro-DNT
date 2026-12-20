@@ -6,11 +6,19 @@ class SettingsService {
   static final SettingsService instance = SettingsService._();
   SettingsService._();
 
+  static const String _prefUpdatedAt = 'settings_updated_at';
+
   AppSettings _current = const AppSettings();
   AppSettings get current => _current;
 
+  String _updatedAt = '';
+  String get settingsUpdatedAt => _updatedAt;
+
+  void Function()? onLocalSettingsChanged;
+
   Future<AppSettings> load() async {
     final p = await SharedPreferences.getInstance();
+    _updatedAt = p.getString(_prefUpdatedAt) ?? '';
     _current = AppSettings(
       shopName: p.getString('shop_name') ?? 'KARAOKE PRO - DNT',
       shopAddress: p.getString('shop_address') ?? 'Sơn La, Việt Nam',
@@ -31,16 +39,18 @@ class SettingsService {
       enableStaffOvertimeAlert: p.getBool('enable_staff_overtime') ?? true,
       staffOvertimeMinutes: p.getInt('staff_overtime_minutes') ?? 120,
       billingRoundingMode: p.getString('billing_rounding_mode') ?? 'exact',
-      autoDownloadUpdate: p.getBool('auto_download_update') ?? true,
-      updateRepo: p.getString('update_repo') ?? kDefaultGitHubRepo,
-      autoBackupGoogleDrive: p.getBool('auto_backup_google_drive') ?? true,
+      autoDownloadUpdate: true,
+      updateRepo: kDefaultGitHubRepo,
+      autoBackupGoogleDrive: true,
     );
     return _current;
   }
 
-  Future<void> save(AppSettings s) async {
+  Future<void> save(AppSettings s, {bool notifySync = true, String? overrideUpdatedAt}) async {
     _current = s;
+    _updatedAt = overrideUpdatedAt ?? DateTime.now().toUtc().toIso8601String();
     final p = await SharedPreferences.getInstance();
+    await p.setString(_prefUpdatedAt, _updatedAt);
     await p.setString('shop_name', s.shopName);
     await p.setString('shop_address', s.shopAddress);
     await p.setString('shop_phone', s.shopPhone);
@@ -60,8 +70,73 @@ class SettingsService {
     await p.setBool('enable_staff_overtime', s.enableStaffOvertimeAlert);
     await p.setInt('staff_overtime_minutes', s.staffOvertimeMinutes);
     await p.setString('billing_rounding_mode', s.billingRoundingMode);
-    await p.setBool('auto_download_update', s.autoDownloadUpdate);
-    await p.setString('update_repo', s.updateRepo);
-    await p.setBool('auto_backup_google_drive', s.autoBackupGoogleDrive);
+    await p.setBool('auto_download_update', true);
+    await p.setString('update_repo', kDefaultGitHubRepo);
+    await p.setBool('auto_backup_google_drive', true);
+
+    if (notifySync) {
+      onLocalSettingsChanged?.call();
+    }
+  }
+
+  /// Exports shop-wide settings for Google Drive sync (excludes device-specific
+  /// Bluetooth printer pairing so parallel phones keep their own printer).
+  Map<String, dynamic> toSyncMap() => {
+        'shop_name': _current.shopName,
+        'shop_address': _current.shopAddress,
+        'shop_phone': _current.shopPhone,
+        'receipt_header': _current.receiptHeader,
+        'receipt_footer': _current.receiptFooter,
+        'paper_width_mm': _current.paperWidthMm,
+        'print_ascii_only': _current.printAsciiOnly,
+        'show_staff_detail': _current.showStaffDetailOnReceipt,
+        'auto_prompt_print': _current.autoPromptPrintAfterCheckout,
+        'enable_room_overtime': _current.enableRoomOvertimeAlert,
+        'room_overtime_minutes': _current.roomOvertimeMinutes,
+        'enable_staff_overtime': _current.enableStaffOvertimeAlert,
+        'staff_overtime_minutes': _current.staffOvertimeMinutes,
+        'billing_rounding_mode': _current.billingRoundingMode,
+      };
+
+  /// Applies newer remote shop settings while preserving this phone's local
+  /// printer connection details.
+  Future<bool> applyFromSyncMap(Map<String, dynamic> map, String remoteUpdatedAt) async {
+    if (remoteUpdatedAt.isEmpty) return false;
+    if (_updatedAt.isNotEmpty && remoteUpdatedAt.compareTo(_updatedAt) <= 0) {
+      return false;
+    }
+    final merged = _current.copyWith(
+      shopName: map['shop_name'] is String ? map['shop_name'] as String : _current.shopName,
+      shopAddress: map['shop_address'] is String ? map['shop_address'] as String : _current.shopAddress,
+      shopPhone: map['shop_phone'] is String ? map['shop_phone'] as String : _current.shopPhone,
+      receiptHeader: map['receipt_header'] is String ? map['receipt_header'] as String : _current.receiptHeader,
+      receiptFooter: map['receipt_footer'] is String ? map['receipt_footer'] as String : _current.receiptFooter,
+      paperWidthMm: map['paper_width_mm'] is num ? (map['paper_width_mm'] as num).toInt() : _current.paperWidthMm,
+      printAsciiOnly: map['print_ascii_only'] is bool ? map['print_ascii_only'] as bool : _current.printAsciiOnly,
+      showStaffDetailOnReceipt:
+          map['show_staff_detail'] is bool ? map['show_staff_detail'] as bool : _current.showStaffDetailOnReceipt,
+      autoPromptPrintAfterCheckout: map['auto_prompt_print'] is bool
+          ? map['auto_prompt_print'] as bool
+          : _current.autoPromptPrintAfterCheckout,
+      enableRoomOvertimeAlert:
+          map['enable_room_overtime'] is bool ? map['enable_room_overtime'] as bool : _current.enableRoomOvertimeAlert,
+      roomOvertimeMinutes: map['room_overtime_minutes'] is num
+          ? (map['room_overtime_minutes'] as num).toInt()
+          : _current.roomOvertimeMinutes,
+      enableStaffOvertimeAlert: map['enable_staff_overtime'] is bool
+          ? map['enable_staff_overtime'] as bool
+          : _current.enableStaffOvertimeAlert,
+      staffOvertimeMinutes: map['staff_overtime_minutes'] is num
+          ? (map['staff_overtime_minutes'] as num).toInt()
+          : _current.staffOvertimeMinutes,
+      billingRoundingMode: map['billing_rounding_mode'] is String
+          ? map['billing_rounding_mode'] as String
+          : _current.billingRoundingMode,
+      autoDownloadUpdate: true,
+      updateRepo: kDefaultGitHubRepo,
+      autoBackupGoogleDrive: true,
+    );
+    await save(merged, notifySync: false, overrideUpdatedAt: remoteUpdatedAt);
+    return true;
   }
 }

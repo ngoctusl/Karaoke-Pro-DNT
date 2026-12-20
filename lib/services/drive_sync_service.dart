@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -24,9 +25,16 @@ class DriveSyncService {
 
   static const String _backupFileName = 'karaoke_pro_dnt_backup.json';
   static const String _prefLastSyncKey = 'drive_last_sync_iso';
+  static const String _prefPendingKey = 'drive_sync_pending';
 
   final ValueNotifier<DateTime?> lastSyncTime = ValueNotifier(null);
   final ValueNotifier<bool> isSyncing = ValueNotifier(false);
+  final ValueNotifier<bool> hasPendingChanges = ValueNotifier(false);
+  final ValueNotifier<int> syncVersion = ValueNotifier(0);
+
+  Timer? _debounceTimer;
+  Timer? _pollTimer;
+  bool _pendingWhileBusy = false;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -34,6 +42,31 @@ class DriveSyncService {
     if (iso != null && iso.isNotEmpty) {
       lastSyncTime.value = DateTime.tryParse(iso);
     }
+    hasPendingChanges.value = prefs.getBool(_prefPendingKey) ?? false;
+    SettingsService.instance.onLocalSettingsChanged = triggerAutoBackupIfEnabled;
+  }
+
+  void startBackgroundSync() {
+    _pollTimer?.cancel();
+    // Immediate two-way sync on start
+    syncWithDrive(silent: true);
+    // Periodic multi-device sync every 60 seconds
+    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      syncWithDrive(silent: true);
+    });
+  }
+
+  void stopBackgroundSync() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+  }
+
+  Future<void> _setPending(bool pending) async {
+    hasPendingChanges.value = pending;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefPendingKey, pending);
   }
 
   Future<void> _recordSyncTime() async {
@@ -41,6 +74,17 @@ class DriveSyncService {
     lastSyncTime.value = now;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefLastSyncKey, now.toIso8601String());
+  }
+
+  /// Marks local data dirty (persists across offline/restarts) and schedules
+  /// a debounced two-way sync with Google Drive.
+  void triggerAutoBackupIfEnabled() {
+    _setPending(true);
+    if (AuthService.instance.currentUser?.isGoogleAccount != true) return;
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(seconds: 2), () {
+      syncWithDrive(silent: true);
+    });
   }
 
   /// Finds the app-private backup file inside Google Drive's appDataFolder.
@@ -80,102 +124,162 @@ class DriveSyncService {
     }
   }
 
-  /// Uploads full SQLite JSON backup to Google Drive appDataFolder.
-  /// Throws on error if [silent] is false.
-  Future<bool> backupToDrive({bool silent = false}) async {
-    if (isSyncing.value) return false;
+  Future<String> _downloadBackupJson(HttpClient client, Map<String, String> headers, String fileId) async {
+    final uri = Uri.parse('https://www.googleapis.com/drive/v3/files/$fileId?alt=media');
+    final req = await client.getUrl(uri);
+    headers.forEach((k, v) => req.headers.set(k, v));
+    final resp = await req.close();
+    if (resp.statusCode != 200) {
+      throw Exception('Không tải được bản sao lưu từ Google Drive (mã ${resp.statusCode}).');
+    }
+    final bytes = await consolidateHttpClientResponseBytes(resp);
+    // Support both gzip-compressed payloads (v1.0.5+) and legacy plain JSON (v1.0.3–v1.0.4)
+    if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
+      final decoded = gzip.decode(bytes);
+      return utf8.decode(decoded);
+    }
+    return utf8.decode(bytes);
+  }
+
+  Future<void> _uploadBackupGzip({
+    required HttpClient client,
+    required Map<String, String> headers,
+    required String compactJson,
+    String? existingFileId,
+  }) async {
+    final gzBytes = gzip.encode(utf8.encode(compactJson));
+
+    if (existingFileId != null && existingFileId.isNotEmpty) {
+      final uri = Uri.parse(
+        'https://www.googleapis.com/upload/drive/v3/files/$existingFileId?uploadType=media',
+      );
+      final req = await client.openUrl('PATCH', uri);
+      headers.forEach((k, v) => req.headers.set(k, v));
+      req.headers.set('Content-Type', 'application/gzip');
+      req.add(gzBytes);
+      final resp = await req.close();
+      if (resp.statusCode != 200) {
+        final errBody = await utf8.decodeStream(resp);
+        throw Exception('Lỗi cập nhật Google Drive (${resp.statusCode}): $errBody');
+      }
+      return;
+    }
+
+    // Create new file in appDataFolder via multipart binary upload
+    const boundary = 'karaoke_pro_dnt_boundary_2026';
+    final metadata = jsonEncode({
+      'name': _backupFileName,
+      'parents': ['appDataFolder'],
+    });
+    final prefix = utf8.encode(
+      '--$boundary\r\n'
+      'Content-Type: application/json; charset=UTF-8\r\n\r\n'
+      '$metadata\r\n'
+      '--$boundary\r\n'
+      'Content-Type: application/gzip\r\n\r\n',
+    );
+    final suffix = utf8.encode('\r\n--$boundary--\r\n');
+
+    final uri = Uri.parse(
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+    );
+    final req = await client.postUrl(uri);
+    headers.forEach((k, v) => req.headers.set(k, v));
+    req.headers.set('Content-Type', 'multipart/related; boundary=$boundary');
+    req.add(prefix);
+    req.add(gzBytes);
+    req.add(suffix);
+    final resp = await req.close();
+    if (resp.statusCode != 200) {
+      final errBody = await utf8.decodeStream(resp);
+      throw Exception('Lỗi tạo bản sao lưu trên Google Drive (${resp.statusCode}): $errBody');
+    }
+  }
+
+  /// Safe two-way multi-device sync:
+  /// 1. Pulls remote backup (if any) and merges it into local SQLite without losing records.
+  /// 2. Compresses and uploads the merged state if local has pending changes,
+  ///    if the remote file doesn't exist yet, or if a manual forcePush is requested.
+  Future<Map<String, int>> syncWithDrive({bool silent = false, bool forcePush = false}) async {
+    if (isSyncing.value) {
+      _pendingWhileBusy = true;
+      return const {'rooms': 0, 'staff': 0, 'items': 0, 'invoices': 0, 'merged_changes': 0};
+    }
     if (AuthService.instance.currentUser?.isGoogleAccount != true) {
       if (!silent) {
-        throw Exception('Vui lòng đăng nhập bằng tài khoản Google để sao lưu lên Drive.');
+        throw Exception('Vui lòng đăng nhập bằng tài khoản Google để đồng bộ Drive.');
       }
-      return false;
+      return const {'rooms': 0, 'staff': 0, 'items': 0, 'invoices': 0, 'merged_changes': 0};
     }
 
     final headers = await AuthService.instance.getGoogleAuthHeaders();
     if (headers == null) {
       if (!silent) {
-        throw Exception('Không lấy được phiên xác thực Google Drive. Hãy đăng nhập lại.');
+        throw Exception('Chưa có kết nối Google Drive. Dữ liệu vẫn được lưu an toàn trên máy và sẽ tự đồng bộ khi có mạng.');
       }
-      return false;
+      return const {'rooms': 0, 'staff': 0, 'items': 0, 'invoices': 0, 'merged_changes': 0};
     }
 
     isSyncing.value = true;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
-      final jsonBackup = await DatabaseService.instance.exportFullBackupJson();
       final existing = await findBackupOnDrive();
+      final hadPendingLocal = hasPendingChanges.value;
+      Map<String, int> stats = {'rooms': 0, 'staff': 0, 'items': 0, 'invoices': 0, 'merged_changes': 0};
 
       if (existing != null && existing.fileId.isNotEmpty) {
-        // Update existing file content via PATCH media upload
-        final uri = Uri.parse(
-          'https://www.googleapis.com/upload/drive/v3/files/${existing.fileId}?uploadType=media',
-        );
-        final req = await client.openUrl('PATCH', uri);
-        headers.forEach((k, v) => req.headers.set(k, v));
-        req.headers.set('Content-Type', 'application/json; charset=UTF-8');
-        final bytes = utf8.encode(jsonBackup);
-        req.add(bytes);
-        final resp = await req.close();
-        if (resp.statusCode != 200) {
-          final errBody = await utf8.decodeStream(resp);
-          throw Exception('Lỗi cập nhật Google Drive (${resp.statusCode}): $errBody');
-        }
-      } else {
-        // Create new file in appDataFolder via multipart upload
-        const boundary = 'karaoke_pro_dnt_boundary_2026';
-        final metadata = jsonEncode({
-          'name': _backupFileName,
-          'parents': ['appDataFolder'],
-        });
-        final multipartBody = '--$boundary\r\n'
-            'Content-Type: application/json; charset=UTF-8\r\n\r\n'
-            '$metadata\r\n'
-            '--$boundary\r\n'
-            'Content-Type: application/json; charset=UTF-8\r\n\r\n'
-            '$jsonBackup\r\n'
-            '--$boundary--\r\n';
-
-        final uri = Uri.parse(
-          'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
-        );
-        final req = await client.postUrl(uri);
-        headers.forEach((k, v) => req.headers.set(k, v));
-        req.headers.set('Content-Type', 'multipart/related; boundary=$boundary');
-        req.add(utf8.encode(multipartBody));
-        final resp = await req.close();
-        if (resp.statusCode != 200) {
-          final errBody = await utf8.decodeStream(resp);
-          throw Exception('Lỗi tạo bản sao lưu trên Google Drive (${resp.statusCode}): $errBody');
+        final remoteJson = await _downloadBackupJson(client, headers, existing.fileId);
+        stats = await DatabaseService.instance.mergeFullBackupJson(remoteJson);
+        if ((stats['merged_changes'] ?? 0) > 0) {
+          syncVersion.value++;
         }
       }
 
+      // Check if we should push back up to Google Drive:
+      // - No remote file yet
+      // - Local had unsynced changes
+      // - Manual backup button pressed (forcePush)
+      final localHasMoreData = existing == null;
+      if (forcePush || hadPendingLocal || localHasMoreData) {
+        final compactJson = await DatabaseService.instance.exportFullBackupJson(compact: true);
+        await _uploadBackupGzip(
+          client: client,
+          headers: headers,
+          compactJson: compactJson,
+          existingFileId: existing?.fileId,
+        );
+        await _setPending(false);
+      }
+
       await _recordSyncTime();
-      return true;
+      return stats;
     } catch (e) {
       if (!silent) rethrow;
-      return false;
+      return const {'rooms': 0, 'staff': 0, 'items': 0, 'invoices': 0, 'merged_changes': 0};
     } finally {
       isSyncing.value = false;
       client.close(force: true);
+      if (_pendingWhileBusy) {
+        _pendingWhileBusy = false;
+        Future<void>.microtask(() => syncWithDrive(silent: true));
+      }
     }
   }
 
-  /// Silent background auto-backup helper invoked after checkout or catalog changes.
-  void triggerAutoBackupIfEnabled() {
-    if (!SettingsService.instance.current.autoBackupGoogleDrive) return;
-    if (AuthService.instance.currentUser?.isGoogleAccount != true) return;
-    Future<void>.microtask(() => backupToDrive(silent: true));
+  /// Manual backup / two-way push button handler (safe merge + upload).
+  Future<bool> backupToDrive({bool silent = false}) async {
+    await syncWithDrive(silent: silent, forcePush: true);
+    return !hasPendingChanges.value;
   }
 
-  /// Downloads and restores the SQLite database from Google Drive appDataFolder.
-  /// Returns summary map `{rooms, staff, items, invoices}` on success.
+  /// Manual restore / pull & merge from Google Drive.
   Future<Map<String, int>> restoreFromDrive() async {
     if (AuthService.instance.currentUser?.isGoogleAccount != true) {
       throw Exception('Vui lòng đăng nhập bằng tài khoản Google để khôi phục.');
     }
     final headers = await AuthService.instance.getGoogleAuthHeaders();
     if (headers == null) {
-      throw Exception('Không lấy được quyền truy cập Google Drive. Hãy đăng nhập lại.');
+      throw Exception('Không lấy được quyền truy cập Google Drive. Hãy kiểm tra mạng hoặc đăng nhập lại.');
     }
 
     isSyncing.value = true;
@@ -186,19 +290,10 @@ class DriveSyncService {
         throw Exception('Chưa tìm thấy bản sao lưu nào trên Google Drive của tài khoản này.');
       }
 
-      final uri = Uri.parse(
-        'https://www.googleapis.com/drive/v3/files/${info.fileId}?alt=media',
-      );
-      final req = await client.getUrl(uri);
-      headers.forEach((k, v) => req.headers.set(k, v));
-      final resp = await req.close();
-      if (resp.statusCode != 200) {
-        throw Exception('Không tải được bản sao lưu từ Google Drive (mã ${resp.statusCode}).');
-      }
-
-      final jsonText = await utf8.decodeStream(resp);
-      final stats = await DatabaseService.instance.importFullBackupJson(jsonText);
+      final jsonText = await _downloadBackupJson(client, headers, info.fileId);
+      final stats = await DatabaseService.instance.mergeFullBackupJson(jsonText);
       await _recordSyncTime();
+      syncVersion.value++;
       return stats;
     } finally {
       isSyncing.value = false;
