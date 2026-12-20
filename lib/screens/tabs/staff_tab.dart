@@ -91,6 +91,7 @@ class StaffTab extends StatelessWidget {
       elapsed,
       item.entry.hourlyRate,
       settings.staffBillingRoundingMode,
+      unit: item.entry.unit,
     );
 
     await showModalBottomSheet<void>(
@@ -109,7 +110,7 @@ class StaffTab extends StatelessWidget {
               _infoRow('Phòng đang phục vụ', item.session.roomName),
               _infoRow('Bắt đầu lúc', formatDateTime(item.entry.startTime)),
               _infoRow('Thời gian làm', formatDurationHms(elapsed)),
-              _infoRow('Đơn giá', '${formatVnd(item.entry.hourlyRate)} / giờ'),
+              _infoRow('Đơn giá', '${formatVnd(item.entry.hourlyRate)} / ${item.entry.unit}'),
               const Divider(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -295,7 +296,7 @@ class StaffTab extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                '${formatNumber(m.hourlyRate)}đ/h',
+                                '${formatNumber(m.hourlyRate)}đ/${m.unit}',
                                 style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
                               ),
                               const Text(
@@ -327,6 +328,7 @@ class StaffTab extends StatelessWidget {
                 elapsed,
                 item.entry.hourlyRate,
                 settings.staffBillingRoundingMode,
+                unit: item.entry.unit,
               );
               final accent = isOvertime ? const Color(0xFFDC2626) : const Color(0xFFEA580C);
 

@@ -987,6 +987,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   if (v != null) setState(() => _s = _s.copyWith(staffBillingRoundingMode: v));
                 },
               ),
+              const SizedBox(height: 8),
+              const Text(
+                'Áp dụng cho Phòng & Nhân viên có đơn vị tính là "giờ". Các mục chọn đơn vị "lượt", "phút" hoặc "block" trong Danh mục sẽ tính trực tiếp theo đúng đơn vị đó.',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+              ),
             ],
           ),
 

@@ -198,6 +198,7 @@ class RoomSession {
   final String roomName;
   final double hourlyRate;
   final double depreciationRatePerHour;
+  final String unit;
   final DateTime startTime;
   final DateTime? endTime;
   final String status; // 'active' | 'completed'
@@ -211,6 +212,7 @@ class RoomSession {
     required this.roomName,
     required this.hourlyRate,
     this.depreciationRatePerHour = 0,
+    this.unit = 'giờ',
     required this.startTime,
     this.endTime,
     this.status = 'active',
@@ -236,6 +238,7 @@ class RoomSession {
         'room_name': roomName,
         'hourly_rate': hourlyRate,
         'depreciation_rate': depreciationRatePerHour,
+        'unit': unit,
         'start_time': startTime.toIso8601String(),
         'end_time': endTime?.toIso8601String(),
         'status': status,
@@ -250,6 +253,7 @@ class RoomSession {
         roomName: (m['room_name'] ?? '') as String,
         hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 0,
         depreciationRatePerHour: (m['depreciation_rate'] as num?)?.toDouble() ?? 0,
+        unit: (m['unit'] ?? 'giờ') as String,
         startTime: DateTime.parse(m['start_time'] as String),
         endTime: m['end_time'] != null ? DateTime.parse(m['end_time'] as String) : null,
         status: (m['status'] ?? 'active') as String,
@@ -266,6 +270,7 @@ class SessionStaffEntry {
   final String staffName;
   final double hourlyRate;
   final double hireRatePerHour;
+  final String unit;
   final DateTime startTime;
   final DateTime? endTime;
   final String note;
@@ -277,6 +282,7 @@ class SessionStaffEntry {
     required this.staffName,
     required this.hourlyRate,
     this.hireRatePerHour = 0,
+    this.unit = 'giờ',
     required this.startTime,
     this.endTime,
     this.note = '',
@@ -297,6 +303,7 @@ class SessionStaffEntry {
         'staff_name': staffName,
         'hourly_rate': hourlyRate,
         'hire_rate': hireRatePerHour,
+        'unit': unit,
         'start_time': startTime.toIso8601String(),
         'end_time': endTime?.toIso8601String(),
         'note': note,
@@ -309,6 +316,7 @@ class SessionStaffEntry {
         staffName: (m['staff_name'] ?? '') as String,
         hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 0,
         hireRatePerHour: (m['hire_rate'] as num?)?.toDouble() ?? 0,
+        unit: (m['unit'] ?? 'giờ') as String,
         startTime: DateTime.parse(m['start_time'] as String),
         endTime: m['end_time'] != null ? DateTime.parse(m['end_time'] as String) : null,
         note: (m['note'] ?? '') as String,

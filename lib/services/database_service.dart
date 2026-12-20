@@ -137,9 +137,11 @@ class DatabaseService {
     await _addColumnIfMissing(db, 'staff', 'hire_rate', 'REAL NOT NULL DEFAULT 0');
     await _addColumnIfMissing(db, 'menu_items', 'cost_price', 'REAL NOT NULL DEFAULT 0');
     await _addColumnIfMissing(db, 'room_sessions', 'depreciation_rate', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'room_sessions', 'unit', "TEXT NOT NULL DEFAULT 'giờ'");
     await _addColumnIfMissing(db, 'room_sessions', 'customer_name', "TEXT NOT NULL DEFAULT ''");
     await _addColumnIfMissing(db, 'room_sessions', 'customer_contact', "TEXT NOT NULL DEFAULT ''");
     await _addColumnIfMissing(db, 'session_staff', 'hire_rate', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'session_staff', 'unit', "TEXT NOT NULL DEFAULT 'giờ'");
     await _addColumnIfMissing(db, 'session_items', 'cost_price', 'REAL NOT NULL DEFAULT 0');
     await _addColumnIfMissing(db, 'invoices', 'room_cost', 'REAL NOT NULL DEFAULT 0');
     await _addColumnIfMissing(db, 'invoices', 'staff_cost', 'REAL NOT NULL DEFAULT 0');
@@ -213,6 +215,7 @@ class DatabaseService {
         room_name TEXT NOT NULL,
         hourly_rate REAL NOT NULL,
         depreciation_rate REAL NOT NULL DEFAULT 0,
+        unit TEXT NOT NULL DEFAULT 'giờ',
         start_time TEXT NOT NULL,
         end_time TEXT,
         status TEXT NOT NULL DEFAULT 'active',
@@ -230,6 +233,7 @@ class DatabaseService {
         staff_name TEXT NOT NULL,
         hourly_rate REAL NOT NULL,
         hire_rate REAL NOT NULL DEFAULT 0,
+        unit TEXT NOT NULL DEFAULT 'giờ',
         start_time TEXT NOT NULL,
         end_time TEXT,
         note TEXT NOT NULL DEFAULT ''
@@ -501,6 +505,7 @@ class DatabaseService {
         'room_name': room.name,
         'hourly_rate': room.hourlyRate,
         'depreciation_rate': room.depreciationRatePerHour,
+        'unit': room.unit,
         'start_time': now.toIso8601String(),
         'end_time': null,
         'status': 'active',
@@ -518,6 +523,7 @@ class DatabaseService {
           'staff_name': s.name,
           'hourly_rate': s.hourlyRate,
           'hire_rate': s.hireRatePerHour,
+          'unit': s.unit,
           'start_time': now.toIso8601String(),
           'end_time': null,
           'note': '',
@@ -582,6 +588,7 @@ class DatabaseService {
       'staff_name': staff.name,
       'hourly_rate': staff.hourlyRate,
       'hire_rate': staff.hireRatePerHour,
+      'unit': staff.unit,
       'start_time': DateTime.now().toIso8601String(),
       'end_time': null,
       'note': '',
@@ -717,8 +724,8 @@ class DatabaseService {
     final now = DateTime.now();
 
     final roomDuration = detail.session.elapsed(now);
-    final roomTotal = calculateHourlyCharge(roomDuration, detail.session.hourlyRate, roundingMode);
-    final roomCost = calculateHourlyCharge(roomDuration, detail.session.depreciationRatePerHour, roundingMode);
+    final roomTotal = calculateHourlyCharge(roomDuration, detail.session.hourlyRate, roundingMode, unit: detail.session.unit);
+    final roomCost = calculateHourlyCharge(roomDuration, detail.session.depreciationRatePerHour, roundingMode, unit: detail.session.unit);
 
     final List<InvoiceStaffSnapshot> staffSnapshots = [];
     double staffTotal = 0;
@@ -727,8 +734,8 @@ class DatabaseService {
     for (final s in detail.staffEntries) {
       final end = s.endTime ?? now;
       final dur = end.difference(s.startTime).isNegative ? Duration.zero : end.difference(s.startTime);
-      final fee = calculateHourlyCharge(dur, s.hourlyRate, effStaffRounding);
-      final cost = calculateHourlyCharge(dur, s.hireRatePerHour, effStaffRounding);
+      final fee = calculateHourlyCharge(dur, s.hourlyRate, effStaffRounding, unit: s.unit);
+      final cost = calculateHourlyCharge(dur, s.hireRatePerHour, effStaffRounding, unit: s.unit);
       staffTotal += fee;
       staffCost += cost;
       staffSnapshots.add(InvoiceStaffSnapshot(

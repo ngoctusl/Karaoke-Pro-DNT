@@ -144,7 +144,7 @@ class RoomsTab extends StatelessWidget {
                         children: freeStaff.map((st) {
                           final selected = selectedStaffIds.contains(st.id);
                           return FilterChip(
-                            label: Text('${st.name} (${formatNumber(st.hourlyRate)}/h)'),
+                            label: Text('${st.name} (${formatNumber(st.hourlyRate)}/${st.unit})'),
                             selected: selected,
                             onSelected: (v) {
                               setLocal(() {
@@ -232,10 +232,11 @@ class RoomsTab extends StatelessWidget {
       detail.session.elapsed(now),
       detail.session.hourlyRate,
       roomRoundingMode,
+      unit: detail.session.unit,
     );
     double staffFee = 0;
     for (final st in detail.staffEntries) {
-      staffFee += calculateHourlyCharge(st.elapsed(now), st.hourlyRate, staffRoundingMode);
+      staffFee += calculateHourlyCharge(st.elapsed(now), st.hourlyRate, staffRoundingMode, unit: st.unit);
     }
     double itemFee = 0;
     for (final it in detail.itemEntries) {
@@ -371,7 +372,7 @@ class RoomsTab extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                '${formatNumber(room.hourlyRate)}đ/h',
+                                '${formatNumber(room.hourlyRate)}đ/${room.unit}',
                                 style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280), fontWeight: FontWeight.w500),
                               ),
                               Container(

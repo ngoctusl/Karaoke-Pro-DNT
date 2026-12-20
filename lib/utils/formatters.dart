@@ -48,14 +48,36 @@ String formatMinutesVi(int totalMinutes) {
 double calculateHourlyCharge(
   Duration duration,
   double hourlyRate,
-  String roundingMode,
-) {
+  String roundingMode, {
+  String unit = 'giờ',
+}) {
   if (hourlyRate <= 0) return 0;
+  final normalizedUnit = unit.trim().toLowerCase();
+
+  // Fixed flat fee per visit/shift regardless of duration
+  if (normalizedUnit == 'lượt') {
+    if (hourlyRate >= 1000) {
+      return (hourlyRate / 1000).round() * 1000.0;
+    }
+    return hourlyRate.roundToDouble();
+  }
+
   final rawSeconds = duration.inSeconds < 0 ? 0 : duration.inSeconds;
   if (rawSeconds == 0) return 0;
 
   double rawAmount;
-  if (roundingMode == 'second') {
+  if (normalizedUnit == 'phút') {
+    final billableMinutes = (rawSeconds / 60).ceil();
+    rawAmount = billableMinutes * hourlyRate;
+  } else if (normalizedUnit == 'block 15 phút') {
+    final billableMinutes = (rawSeconds / 60).ceil();
+    final blocks = (billableMinutes + 14) ~/ 15;
+    rawAmount = blocks * hourlyRate;
+  } else if (normalizedUnit == 'block 30 phút') {
+    final billableMinutes = (rawSeconds / 60).ceil();
+    final blocks = (billableMinutes + 29) ~/ 30;
+    rawAmount = blocks * hourlyRate;
+  } else if (roundingMode == 'second') {
     rawAmount = (rawSeconds / 3600.0) * hourlyRate;
   } else if (roundingMode == 'hour') {
     final billableHours = (rawSeconds / 3600).ceil();
@@ -79,7 +101,7 @@ double calculateHourlyCharge(
     rawAmount = (billableMinutes / 60.0) * hourlyRate;
   }
 
-  // Round to nearest 1,000 VND for practical cash checkout if >= 1000, else nearest 100
+  // Round to nearest 1,000 VND for practical cash checkout if >= 1000, else nearest 1
   if (rawAmount >= 1000) {
     return (rawAmount / 1000).round() * 1000.0;
   }

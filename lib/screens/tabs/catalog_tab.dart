@@ -78,17 +78,6 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
               children: [
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên phòng *')),
                 const SizedBox(height: 10),
-                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá thu khách / giờ (VNĐ) *')),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: deprCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Giá khấu hao phòng / giờ (VNĐ)',
-                    hintText: 'VD: 30000 (để tính lãi báo cáo)',
-                  ),
-                ),
-                const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: selectedUnit,
                   decoration: const InputDecoration(labelText: 'Đơn vị tính'),
@@ -98,6 +87,21 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                   onChanged: (v) {
                     if (v != null) setLocal(() => selectedUnit = v);
                   },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: rateCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: 'Giá thu khách / $selectedUnit (VNĐ) *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: deprCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Giá khấu hao phòng / $selectedUnit (VNĐ)',
+                    hintText: 'VD: 30000 (để tính lãi báo cáo)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
@@ -167,17 +171,6 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
               children: [
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhân viên *')),
                 const SizedBox(height: 10),
-                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá thu khách / giờ (VNĐ) *')),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: hireCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Giá thuê nhân viên / giờ (VNĐ)',
-                    hintText: 'VD: 120000 (chi phí trả NV)',
-                  ),
-                ),
-                const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: selectedUnit,
                   decoration: const InputDecoration(labelText: 'Đơn vị tính'),
@@ -187,6 +180,21 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                   onChanged: (v) {
                     if (v != null) setLocal(() => selectedUnit = v);
                   },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: rateCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: 'Giá thu khách / $selectedUnit (VNĐ) *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: hireCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Giá thuê nhân viên / $selectedUnit (VNĐ)',
+                    hintText: 'VD: 120000 (chi phí trả NV)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
@@ -423,7 +431,7 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                     iconFg: locked ? const Color(0xFFD97706) : const Color(0xFF4F46E5),
                     title: locked ? '${r.name} (Khóa - VIP)' : r.name,
                     subtitle: '${formatVnd(r.hourlyRate)} / ${r.unit}'
-                        '${r.depreciationRatePerHour > 0 ? ' • Khấu hao: ${formatVnd(r.depreciationRatePerHour)}/h' : ''}'
+                        '${r.depreciationRatePerHour > 0 ? ' • Khấu hao: ${formatVnd(r.depreciationRatePerHour)}/${r.unit}' : ''}'
                         '${r.note.isNotEmpty ? ' • ${r.note}' : ''}',
                     onEdit: () => locked
                         ? VipUpgradeScreen.show(context, reason: 'Phòng thứ ${i + 1} đang tạm khóa ở gói Free. Nâng cấp VIP để mở lại toàn bộ!')
@@ -445,7 +453,7 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                     iconFg: const Color(0xFFD97706),
                     title: locked ? '${s.name} (Khóa - VIP)' : s.name,
                     subtitle: '${formatVnd(s.hourlyRate)} / ${s.unit}'
-                        '${s.hireRatePerHour > 0 ? ' • Thuê: ${formatVnd(s.hireRatePerHour)}/h' : ''}'
+                        '${s.hireRatePerHour > 0 ? ' • Thuê: ${formatVnd(s.hireRatePerHour)}/${s.unit}' : ''}'
                         '${s.phone.isNotEmpty ? ' • ${s.phone}' : ''}'
                         '${s.note.isNotEmpty ? ' • ${s.note}' : ''}',
                     onEdit: () => locked

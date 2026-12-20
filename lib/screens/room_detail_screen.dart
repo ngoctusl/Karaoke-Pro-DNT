@@ -306,6 +306,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       detail.session.elapsed(now),
       detail.session.hourlyRate,
       settings.billingRoundingMode,
+      unit: detail.session.unit,
     );
     double staffTotal = 0;
     for (final s in detail.staffEntries) {
@@ -313,6 +314,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         s.elapsed(now),
         s.hourlyRate,
         settings.staffBillingRoundingMode,
+        unit: s.unit,
       );
     }
     double itemsTotal = 0;
@@ -497,6 +499,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       elapsed,
       detail.session.hourlyRate,
       settings.billingRoundingMode,
+      unit: detail.session.unit,
     );
     double staffTotal = 0;
     for (final s in detail.staffEntries) {
@@ -504,6 +507,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         s.elapsed(_now),
         s.hourlyRate,
         settings.staffBillingRoundingMode,
+        unit: s.unit,
       );
     }
     double itemsTotal = 0;
@@ -570,7 +574,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                       style: TextStyle(color: cs.onPrimary.withAlpha(220), fontSize: 13),
                     ),
                     Text(
-                      '${formatVnd(detail.session.hourlyRate)}/giờ',
+                      '${formatVnd(detail.session.hourlyRate)}/${detail.session.unit}',
                       style: TextStyle(color: cs.onPrimary.withAlpha(220), fontSize: 13),
                     ),
                   ],
@@ -722,6 +726,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 stElapsed,
                 st.hourlyRate,
                 settings.staffBillingRoundingMode,
+                unit: st.unit,
               );
               final stOvertime = st.isWorking &&
                   settings.enableStaffOvertimeAlert &&
