@@ -98,7 +98,9 @@ import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import java.security.MessageDigest
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -188,6 +190,9 @@ class MainActivity : FlutterActivity() {
                 "getInstalledPackages" -> {
                     val pkgs = call.argument<List<String>>("packages") ?: emptyList()
                     result.success(getInstalledPackages(pkgs))
+                }
+                "verifyAppSignature" -> {
+                    result.success(verifyAppSignature())
                 }
                 else -> result.notImplemented()
             }
@@ -305,6 +310,41 @@ class MainActivity : FlutterActivity() {
             val res = pendingAuthResult
             pendingAuthResult = null
             res?.success(resultCode == Activity.RESULT_OK)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyAppSignature(): Boolean {
+        try {
+            if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                return true
+            }
+            val expectedSha256 = "CAFD4EC59CD0D19E4D1E67DB39575DA29537E589CE6E8C2AD5C3EF8B48C3F534"
+            val certs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+                val signingInfo = info.signingInfo ?: return false
+                if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+            } else {
+                val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                info.signatures
+            } ?: return false
+
+            val md = MessageDigest.getInstance("SHA-256")
+            for (cert in certs) {
+                val digest = md.digest(cert.toByteArray())
+                val hex = digest.joinToString("") { "%02X".format(it) }
+                if (hex == expectedSha256) return true
+            }
+            return false
+        } catch (_: Exception) {
+            return false
         }
     }
 

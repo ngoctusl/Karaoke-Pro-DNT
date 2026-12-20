@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
+import 'native_bridge.dart';
 
 const String kVipServerUrl = 'https://karaoke-pro-vip.ngoctuk50.workers.dev';
 const int kFreeMaxRooms = 1;
@@ -111,6 +112,7 @@ class VipService {
 
   final ValueNotifier<VipState> state = ValueNotifier(const VipState());
   Timer? _verifyTimer;
+  bool? _signatureOk;
 
   /// Deterministic multi-round integrity digest to detect SharedPreferences tampering.
   String _computeIntegritySig({
@@ -137,7 +139,17 @@ class VipService {
     return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
   }
 
+  Future<bool> _ensureValidSignature() async {
+    _signatureOk ??= await NativeBridge.verifyAppSignature();
+    if (_signatureOk != true) {
+      state.value = const VipState();
+      return false;
+    }
+    return true;
+  }
+
   Future<void> init() async {
+    if (!await _ensureValidSignature()) return;
     await _loadCache();
     await refreshStatus(silent: true);
   }
@@ -270,6 +282,7 @@ class VipService {
   }
 
   Future<VipState> refreshStatus({bool silent = true}) async {
+    if (!await _ensureValidSignature()) return state.value;
     final email = AuthService.instance.currentUser?.email.trim().toLowerCase() ?? '';
     if (email.isEmpty) {
       state.value = const VipState();

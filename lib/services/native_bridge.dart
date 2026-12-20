@@ -76,6 +76,15 @@ class NativeBridge {
     return ok == true;
   }
 
+  static Future<bool> verifyAppSignature() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('verifyAppSignature');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<List<String>> getInstalledPackages(List<String> packages) async {
     try {
       final raw = await _channel.invokeMethod<List<dynamic>>('getInstalledPackages', {
