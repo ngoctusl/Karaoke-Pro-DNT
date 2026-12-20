@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
 import 'database_service.dart';
 import 'settings_service.dart';
+import 'vip_service.dart';
 
 class CloudBackupInfo {
   final String fileId;
@@ -92,6 +93,7 @@ class DriveSyncService {
   /// Marks local data dirty (persists across offline/restarts) and schedules
   /// a debounced two-way sync with Google Drive.
   void triggerAutoBackupIfEnabled() {
+    if (!VipService.instance.state.value.isVip) return;
     _setPending(true);
     if (AuthService.instance.currentUser?.isGoogleAccount != true) return;
     _debounceTimer?.cancel();
@@ -214,6 +216,12 @@ class DriveSyncService {
   /// 2. Compresses and uploads the merged state if local has pending changes,
   ///    if the remote file doesn't exist yet, or if a manual forcePush is requested.
   Future<Map<String, int>> syncWithDrive({bool silent = false, bool forcePush = false}) async {
+    if (!VipService.instance.state.value.isVip) {
+      if (!silent) {
+        throw Exception('Tính năng đồng bộ Google Drive nhiều máy yêu cầu gói VIP.');
+      }
+      return const {'rooms': 0, 'staff': 0, 'items': 0, 'invoices': 0, 'merged_changes': 0};
+    }
     if (isSyncing.value) {
       _pendingWhileBusy = true;
       return const {'rooms': 0, 'staff': 0, 'items': 0, 'invoices': 0, 'merged_changes': 0};

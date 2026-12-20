@@ -27,7 +27,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   int _tabIndex = 0;
   int _reportRefreshTick = 0;
   late final TabController _opsTabCtrl;
@@ -48,7 +48,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       DriveSyncService.instance.startBackgroundSync();
     });
     DriveSyncService.instance.syncVersion.addListener(_onRemoteSync);
+    WidgetsBinding.instance.addObserver(this);
     VipService.instance.refreshStatus(silent: true);
+    VipService.instance.startPeriodicVerification();
     _refreshAll();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
@@ -61,8 +63,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _opsTabCtrl.dispose();
     DriveSyncService.instance.syncVersion.removeListener(_onRemoteSync);
     DriveSyncService.instance.stopBackgroundSync();
+    WidgetsBinding.instance.removeObserver(this);
+    VipService.instance.stopPeriodicVerification();
     OvertimeMonitor.instance.stop();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      VipService.instance.refreshStatus(silent: true);
+    }
   }
 
   void _onRemoteSync() {

@@ -202,6 +202,14 @@ export default {
         return json({ ok: true, ignored: true });
       }
 
+      const txId = payload.id ? String(payload.id) : '';
+      if (txId) {
+        const seenTx = await env.VIP_KV.get(`sepay_tx:${txId}`);
+        if (seenTx) {
+          return json({ ok: true, duplicateTx: true });
+        }
+      }
+
       const match = content.match(/KRDNT[A-Z0-9]{6}/);
       if (!match) {
         return json({ ok: true, matched: false });
@@ -225,6 +233,9 @@ export default {
       order.paidAt = new Date().toISOString();
       order.sepayId = payload.id || null;
       await env.VIP_KV.put(orderKey, JSON.stringify(order), { expirationTtl: 86400 * 30 });
+      if (txId) {
+        await env.VIP_KV.put(`sepay_tx:${txId}`, code, { expirationTtl: 86400 * 90 });
+      }
 
       return json({ ok: true, activated: true, email: order.email, code });
     }

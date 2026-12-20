@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../utils/formatters.dart';
 import 'auth_service.dart';
 import 'drive_sync_service.dart';
+import 'vip_service.dart';
 import 'settings_service.dart';
 
 class DatabaseService {
@@ -298,6 +299,12 @@ class DatabaseService {
     final map = room.toMap()..['updated_at'] = _nowIso();
     int id;
     if (room.id == null) {
+      if (!VipService.instance.state.value.isVip) {
+        final existingRooms = await db.query('rooms', columns: ['id'], where: 'is_active = 1');
+        if (existingRooms.length >= kFreeMaxRooms) {
+          throw Exception('Bản miễn phí chỉ cho phép tối đa $kFreeMaxRooms phòng. Vui lòng nâng cấp VIP.');
+        }
+      }
       map['sync_uid'] = _newSyncUid('rm');
       id = await db.insert('rooms', map);
     } else {
@@ -330,6 +337,12 @@ class DatabaseService {
     final map = staff.toMap()..['updated_at'] = _nowIso();
     int id;
     if (staff.id == null) {
+      if (!VipService.instance.state.value.isVip) {
+        final existingStaff = await db.query('staff', columns: ['id'], where: 'is_active = 1');
+        if (existingStaff.length >= kFreeMaxStaff) {
+          throw Exception('Bản miễn phí chỉ cho phép tối đa $kFreeMaxStaff nhân viên. Vui lòng nâng cấp VIP.');
+        }
+      }
       map['sync_uid'] = _newSyncUid('st');
       id = await db.insert('staff', map);
     } else {

@@ -108,6 +108,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _backupDriveNow() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng đồng bộ & sao lưu Google Drive yêu cầu gói VIP.',
+      );
+      return;
+    }
     try {
       await DriveSyncService.instance.backupToDrive(silent: false);
       if (!mounted) return;
@@ -126,6 +133,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _restoreDriveNow() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng khôi phục dữ liệu từ Google Drive yêu cầu gói VIP.',
+      );
+      return;
+    }
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -833,14 +847,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: const Text('In thử'),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _saveSettings,
-                      icon: const Icon(Icons.save_rounded, size: 17),
-                      label: const Text('Lưu cài đặt'),
+                  if (!widget.embedded) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _saveSettings,
+                        icon: const Icon(Icons.save_rounded, size: 17),
+                        label: const Text('Lưu cài đặt'),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],

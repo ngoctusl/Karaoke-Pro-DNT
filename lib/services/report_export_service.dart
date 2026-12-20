@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
+import 'vip_service.dart';
 
 class RoomReportRow {
   final String roomName;
@@ -191,6 +192,9 @@ class ReportExportService {
   }
 
   Future<File> exportCsvFile(ReportSummary report, AppSettings settings) async {
+    if (!VipService.instance.state.value.isVip) {
+      throw Exception('Tính năng xuất báo cáo CSV yêu cầu gói VIP.');
+    }
     final buf = StringBuffer();
     buf.writeln('${_csvEsc("BÁO CÁO HOẠT ĐỘNG")},${_csvEsc(settings.shopName)}');
     buf.writeln('${_csvEsc("Kỳ báo cáo")},${_csvEsc("${report.periodLabel} (${formatDate(report.start)} - ${formatDate(report.end)})")}');
@@ -242,6 +246,9 @@ class ReportExportService {
   }
 
   Future<File> exportPdfFile(ReportSummary report, AppSettings settings) async {
+    if (!VipService.instance.state.value.isVip) {
+      throw Exception('Tính năng xuất báo cáo PDF yêu cầu gói VIP.');
+    }
     final doc = pw.Document();
     String s(String v) => removeVietnameseDiacritics(v);
 

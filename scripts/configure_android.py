@@ -496,6 +496,10 @@ def patch_manifest():
         else:
             text = text.replace("</manifest>", "    <queries>\n" + BANK_QUERIES_ENTRIES + "    </queries>\n</manifest>", 1)
     text = re.sub(r'android:label="[^"]*"', 'android:label="Karaoke Pro - DNT"', text, count=1)
+    if 'android:allowBackup=' in text:
+        text = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', text, count=1)
+    else:
+        text = text.replace("<application", '<application android:allowBackup="false"', 1)
     MANIFEST_PATH.write_text(text, encoding="utf-8")
     print("Patched AndroidManifest.xml")
 

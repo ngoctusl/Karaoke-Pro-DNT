@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../models/models.dart';
 import '../utils/formatters.dart';
 import 'native_bridge.dart';
+import 'vip_service.dart';
 
 class PrinterService {
   static final PrinterService instance = PrinterService._();
@@ -326,6 +327,9 @@ class PrinterService {
   }
 
   Future<void> printInvoice(InvoiceRecord invoice, AppSettings settings) async {
+    if (!VipService.instance.state.value.isVip) {
+      throw Exception('Tính năng in hóa đơn máy in nhiệt yêu cầu gói VIP.');
+    }
     final bytes = buildEscPosInvoiceBytes(invoice, settings);
     await printBytes(bytes, settings);
   }

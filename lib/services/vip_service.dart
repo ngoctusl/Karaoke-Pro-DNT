@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,12 @@ import 'auth_service.dart';
 const String kVipServerUrl = 'https://karaoke-pro-vip.ngoctuk50.workers.dev';
 const int kFreeMaxRooms = 1;
 const int kFreeMaxStaff = 1;
+
+/// Maximum offline grace period (72 hours) before cached VIP must re-verify online.
+const int _kMaxOfflineGraceMs = 72 * 3600 * 1000;
+
+/// Allowed clock skew (5 minutes) before treating a backward jump as clock tampering.
+const int _kClockRollbackToleranceMs = 5 * 60 * 1000;
 
 class VipState {
   final bool isVip;
@@ -98,15 +105,57 @@ class VipService {
   static const String _prefIsOwner = 'vip_cached_is_owner';
   static const String _prefPlan = 'vip_cached_plan';
   static const String _prefExpiresAt = 'vip_cached_expires_at';
+  static const String _prefLastVerifiedMs = 'vip_last_verified_utc_ms';
+  static const String _prefHighWaterMs = 'vip_high_water_utc_ms';
+  static const String _prefCacheSig = 'vip_cache_integrity_sig';
 
   final ValueNotifier<VipState> state = ValueNotifier(const VipState());
+  Timer? _verifyTimer;
+
+  /// Deterministic multi-round integrity digest to detect SharedPreferences tampering.
+  String _computeIntegritySig({
+    required String email,
+    required bool isVip,
+    required bool isOwner,
+    required String plan,
+    required String expIso,
+    required int lastVerifiedMs,
+  }) {
+    final payload = 'KRDNT_V2|$email|${isVip ? 1 : 0}|${isOwner ? 1 : 0}|$plan|$expIso|$lastVerifiedMs|9f8a7b6c';
+    int h1 = 0x811c9dc5;
+    int h2 = 0x9e3779b9;
+    final bytes = utf8.encode(payload);
+    for (int round = 0; round < 3; round++) {
+      for (final b in bytes) {
+        h1 ^= (b + round * 31) & 0xFF;
+        h1 = (h1 * 0x01000193) & 0xFFFFFFFF;
+        h2 ^= ((b << 3) ^ h1) & 0xFFFFFFFF;
+        h2 = ((h2 << 7) | (h2 >> 25)) & 0xFFFFFFFF;
+        h2 = (h2 * 0x85ebca6b) & 0xFFFFFFFF;
+      }
+    }
+    return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
+  }
 
   Future<void> init() async {
     await _loadCache();
     await refreshStatus(silent: true);
   }
 
+  void startPeriodicVerification() {
+    _verifyTimer?.cancel();
+    _verifyTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+      refreshStatus(silent: true);
+    });
+  }
+
+  void stopPeriodicVerification() {
+    _verifyTimer?.cancel();
+    _verifyTimer = null;
+  }
+
   Future<void> clearOnSignOut() async {
+    stopPeriodicVerification();
     state.value = const VipState();
     final p = await SharedPreferences.getInstance();
     await p.remove(_prefEmail);
@@ -114,6 +163,8 @@ class VipService {
     await p.remove(_prefIsOwner);
     await p.remove(_prefPlan);
     await p.remove(_prefExpiresAt);
+    await p.remove(_prefLastVerifiedMs);
+    await p.remove(_prefCacheSig);
   }
 
   Future<void> _loadCache() async {
@@ -129,19 +180,54 @@ class VipService {
       return;
     }
 
+    final cachedIsVip = p.getBool(_prefIsVip) ?? false;
     final isOwner = p.getBool(_prefIsOwner) ?? false;
     final plan = p.getString(_prefPlan) ?? 'free';
-    final expIso = p.getString(_prefExpiresAt);
-    final exp = expIso != null && expIso.isNotEmpty ? DateTime.tryParse(expIso)?.toLocal() : null;
-    final now = DateTime.now();
+    final expIso = p.getString(_prefExpiresAt) ?? '';
+    final lastVerifiedMs = p.getInt(_prefLastVerifiedMs) ?? 0;
+    final savedSig = p.getString(_prefCacheSig) ?? '';
+
+    // 1. Verify integrity signature (blocks SharedPreferences XML edits on rooted devices)
+    final expectedSig = _computeIntegritySig(
+      email: email,
+      isVip: cachedIsVip,
+      isOwner: isOwner,
+      plan: plan,
+      expIso: expIso,
+      lastVerifiedMs: lastVerifiedMs,
+    );
+    if (savedSig != expectedSig || lastVerifiedMs <= 0) {
+      state.value = const VipState();
+      return;
+    }
+
+    // 2. Check monotonic high-water mark (blocks setting device clock backward while offline)
+    final nowUtcMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final highWaterMs = p.getInt(_prefHighWaterMs) ?? lastVerifiedMs;
+    if (nowUtcMs < highWaterMs - _kClockRollbackToleranceMs) {
+      state.value = const VipState();
+      return;
+    }
+    if (nowUtcMs > highWaterMs) {
+      await p.setInt(_prefHighWaterMs, nowUtcMs);
+    }
+
+    // 3. Enforce max offline grace period (72h) so revoked/expired VIP cannot stay offline forever
+    final effectiveNowMs = nowUtcMs > highWaterMs ? nowUtcMs : highWaterMs;
+    if (effectiveNowMs - lastVerifiedMs > _kMaxOfflineGraceMs) {
+      state.value = const VipState();
+      return;
+    }
 
     if (isOwner) {
       state.value = const VipState(isVip: true, isOwner: true, plan: 'owner', daysLeft: 9999);
       return;
     }
 
-    final valid = (p.getBool(_prefIsVip) ?? false) && exp != null && exp.isAfter(now);
-    final daysLeft = valid ? (exp.difference(now).inHours / 24).ceil().clamp(1, 9999) : 0;
+    final exp = expIso.isNotEmpty ? DateTime.tryParse(expIso)?.toLocal() : null;
+    final effectiveNow = DateTime.fromMillisecondsSinceEpoch(effectiveNowMs, isUtc: true).toLocal();
+    final valid = cachedIsVip && exp != null && exp.isAfter(effectiveNow);
+    final daysLeft = valid ? (exp.difference(effectiveNow).inHours / 24).ceil().clamp(1, 9999) : 0;
     state.value = VipState(
       isVip: valid,
       isOwner: false,
@@ -151,14 +237,33 @@ class VipService {
     );
   }
 
-  Future<void> _saveCache(String email, VipState st) async {
+  Future<void> _saveCache(String email, VipState st, {int? serverTimeMs}) async {
     final p = await SharedPreferences.getInstance();
+    final verifiedMs = serverTimeMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final expIso = st.expiresAt != null ? st.expiresAt!.toUtc().toIso8601String() : '';
+    final sig = _computeIntegritySig(
+      email: email,
+      isVip: st.isVip,
+      isOwner: st.isOwner,
+      plan: st.plan,
+      expIso: expIso,
+      lastVerifiedMs: verifiedMs,
+    );
+
     await p.setString(_prefEmail, email);
     await p.setBool(_prefIsVip, st.isVip);
     await p.setBool(_prefIsOwner, st.isOwner);
     await p.setString(_prefPlan, st.plan);
-    if (st.expiresAt != null) {
-      await p.setString(_prefExpiresAt, st.expiresAt!.toUtc().toIso8601String());
+    await p.setInt(_prefLastVerifiedMs, verifiedMs);
+    await p.setString(_prefCacheSig, sig);
+
+    final prevHighWater = p.getInt(_prefHighWaterMs) ?? 0;
+    if (verifiedMs > prevHighWater) {
+      await p.setInt(_prefHighWaterMs, verifiedMs);
+    }
+
+    if (expIso.isNotEmpty) {
+      await p.setString(_prefExpiresAt, expIso);
     } else {
       await p.remove(_prefExpiresAt);
     }
@@ -182,12 +287,16 @@ class VipService {
       final resp = await req.close();
       if (resp.statusCode != 200) {
         if (!silent) state.value = state.value.copyWith(isLoading: false);
+        await _loadCache();
         return state.value;
       }
       final body = await utf8.decodeStream(resp);
       final map = jsonDecode(body) as Map<String, dynamic>;
       final expIso = map['expiresAt']?.toString();
       final exp = expIso != null && expIso.isNotEmpty ? DateTime.tryParse(expIso)?.toLocal() : null;
+      final serverIso = map['serverTime']?.toString();
+      final serverMs = serverIso != null ? DateTime.tryParse(serverIso)?.toUtc().millisecondsSinceEpoch : null;
+
       final next = VipState(
         isVip: map['isVip'] == true,
         isOwner: map['isOwner'] == true,
@@ -197,10 +306,10 @@ class VipService {
         isLoading: false,
       );
       state.value = next;
-      await _saveCache(email, next);
+      await _saveCache(email, next, serverTimeMs: serverMs);
       return next;
     } catch (_) {
-      // Offline: keep valid cached status
+      // Offline: verify integrity + clock rollback + 72h grace period
       await _loadCache();
       return state.value;
     } finally {
