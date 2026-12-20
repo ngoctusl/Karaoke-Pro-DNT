@@ -607,6 +607,11 @@ def patch_gradle_properties():
         )
     else:
         text += "\norg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=512m\n"
+    if "systemProp.org.gradle.internal.http.connectionTimeout" not in text:
+        text += (
+            "\nsystemProp.org.gradle.internal.http.connectionTimeout=60000\n"
+            "systemProp.org.gradle.internal.http.socketTimeout=60000\n"
+        )
     GRADLE_PROPERTIES.write_text(text, encoding="utf-8")
     print("Patched android/gradle.properties")
 

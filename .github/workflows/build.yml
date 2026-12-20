@@ -27,6 +27,16 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-v1-${{ hashFiles('pubspec.yaml', 'scripts/configure_android.py') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-v1-
+
       - name: Generate Android platform scaffolding
         run: |
           flutter create --platforms=android --org vn.dnt.karaoke --project-name karaoke_pro_dnt .
@@ -42,7 +52,18 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Build Release APK (arm64-v8a)
-        run: flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols
+        run: |
+          for attempt in 1 2 3; do
+            echo "=== Build attempt $attempt/3 ==="
+            if flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle/network transient failure on attempt $attempt, retrying in 15s..."
+              sleep 15
+            fi
+          done
+          exit 1
 
       - name: Rename APK with version
         id: version
