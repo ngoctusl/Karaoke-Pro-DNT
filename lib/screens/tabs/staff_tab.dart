@@ -187,7 +187,9 @@ class StaffTab extends StatelessWidget {
         workingList.add(_ActiveStaffItem(entry: st, session: s.session));
       }
     }
-    final isVip = VipService.instance.state.value.isVip;
+    final vip = VipService.instance.state.value;
+    final isVip = vip.isVip;
+    final wasExpiredVip = !isVip && vip.expiresAt != null;
     final allowedStaff = isVip ? staff : staff.take(kFreeMaxStaff).toList();
     final hiddenStaffCount = staff.length - allowedStaff.length;
     final freeStaff = allowedStaff.where((m) => !busyIds.contains(m.id)).toList();
@@ -207,7 +209,7 @@ class StaffTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          if (hiddenStaffCount > 0)
+          if (!isVip)
             Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -218,11 +220,13 @@ class StaffTab extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.lock_outline_rounded, size: 17, color: Color(0xFFD97706)),
+                  const Icon(Icons.workspace_premium_rounded, size: 17, color: Color(0xFFD97706)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Gói Free chỉ dùng $kFreeMaxStaff nhân viên đầu tiên (đang tạm ẩn $hiddenStaffCount người).',
+                      wasExpiredVip && hiddenStaffCount > 0
+                          ? 'Gói VIP đã hết hạn (đang tạm ẩn $hiddenStaffCount nhân viên). Gia hạn VIP để mở lại.'
+                          : 'Mở VIP để mở khóa nhiều chức năng khác.',
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
                     ),
                   ),

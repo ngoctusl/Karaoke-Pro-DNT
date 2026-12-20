@@ -1,8 +1,3 @@
-### Nội dung cập nhật v1.0.11 (Build 12)
-- Sửa lỗi không mở được trình cài đặt APK (`FileProvider Failed to find configured root ... app_flutter/updates`): chuyển lưu APK sang `filesDir/updates` và bổ sung đầy đủ quyền đường dẫn `file_paths.xml`.
-- Làm sạch ký hiệu Markdown khi hiển thị nội dung cập nhật trong app.
-- Áp dụng chặt giới hạn gói Miễn phí (Free) kể cả khi danh mục có sẵn nhiều dữ liệu hoặc khi hết hạn VIP:
-  - Tab Phòng hát chỉ hiển thị & cho phép mở 1 phòng đầu tiên (dữ liệu phòng khác vẫn giữ an toàn, nâng cấp VIP là mở lại hết).
-  - Tab Nhân viên và hộp thoại thêm nhân viên trong phòng chỉ hiển thị & cho phép điều động 1 nhân viên đầu tiên.
-  - Tab Danh mục đánh dấu Khóa (VIP) cho phòng/nhân viên từ thứ 2 trở đi.
-- Giữ nguyên toàn bộ cải tiến v1.0.10 (tách riêng cơ sở dữ liệu & đồng bộ Drive theo từng Gmail, tải cập nhật mượt không nháy màn hình, thanh tiêu đề gọn đẹp).
+### Nội dung cập nhật v1.0.13 (Build 14)
+- Chuyển trường **Đơn vị tính** khi thêm/sửa **Phòng** và **Nhân viên** từ nhập chữ tự do sang **danh sách lựa chọn** (`giờ`, `phút`, `block 15 phút`, `block 30 phút`, `lượt`).
+- Giữ nguyên toàn bộ tính năng v1.0.12 (tab Quản lý phòng, banner VIP gọn, yêu cầu VIP cho máy in nhiệt và xuất/chia sẻ, tách dữ liệu theo từng Gmail và cài mới 1 phòng + 1 nhân viên).

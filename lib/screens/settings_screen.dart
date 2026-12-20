@@ -157,6 +157,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickBluetoothPrinter() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng kết nối và sử dụng máy in nhiệt yêu cầu gói VIP.',
+      );
+      return;
+    }
     setState(() => _scanningBt = true);
     try {
       final devices = await NativeBridge.getPairedBluetoothDevices();
@@ -221,6 +228,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _testPrint() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng sử dụng máy in nhiệt yêu cầu gói VIP.',
+      );
+      return;
+    }
     setState(() => _printingTest = true);
     try {
       final updated = _collectForm();
@@ -244,6 +258,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _exportBackup() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng xuất và chia sẻ tệp sao lưu JSON yêu cầu gói VIP.',
+      );
+      return;
+    }
     final jsonText = await DatabaseService.instance.exportFullBackupJson();
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/Karaoke_Pro_DNT_Backup.json');

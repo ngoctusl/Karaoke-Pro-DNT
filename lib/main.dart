@@ -86,7 +86,7 @@ class _KaraokeProAppState extends State<KaraokeProApp> with WidgetsBindingObserv
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return TextStyle(
-              fontSize: 12,
+              fontSize: 11,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? const Color(0xFF4F46E5) : const Color(0xFF6B7280),
             );

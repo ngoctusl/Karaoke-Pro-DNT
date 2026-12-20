@@ -208,7 +208,9 @@ class RoomsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final settings = SettingsService.instance.current;
-    final isVip = VipService.instance.state.value.isVip;
+    final vip = VipService.instance.state.value;
+    final isVip = vip.isVip;
+    final wasExpiredVip = !isVip && vip.expiresAt != null;
     final allowedRooms = isVip ? rooms : rooms.take(kFreeMaxRooms).toList();
     final hiddenRoomCount = rooms.length - allowedRooms.length;
     final activeRoomIds = activeSessions.map((e) => e.session.roomId).toSet();
@@ -236,7 +238,7 @@ class RoomsTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          if (hiddenRoomCount > 0)
+          if (!isVip)
             Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -247,11 +249,13 @@ class RoomsTab extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.lock_outline_rounded, size: 17, color: Color(0xFFD97706)),
+                  const Icon(Icons.workspace_premium_rounded, size: 17, color: Color(0xFFD97706)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Gói Free chỉ dùng $kFreeMaxRooms phòng đầu tiên (đang tạm ẩn $hiddenRoomCount phòng).',
+                      wasExpiredVip && hiddenRoomCount > 0
+                          ? 'Gói VIP đã hết hạn (đang tạm ẩn $hiddenRoomCount phòng). Gia hạn VIP để mở lại.'
+                          : 'Mở VIP để mở khóa nhiều chức năng khác.',
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
                     ),
                   ),

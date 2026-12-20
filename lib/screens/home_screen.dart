@@ -105,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
     final overtimeCount = _countOvertimeAlerts();
-    final titles = ['Phòng hát', 'Nhân viên', 'Danh mục', 'Báo cáo'];
+    final titles = ['Quản lý phòng', 'Nhân viên', 'Danh mục', 'Báo cáo'];
 
     return Scaffold(
       appBar: AppBar(
@@ -127,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(titles[_tabIndex], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5)),
+                  Text(titles[_tabIndex], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
                   if (user != null)
                     Text(
                       user.displayName,
@@ -320,7 +320,7 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationDestination(
               icon: Icon(Icons.meeting_room_outlined),
               selectedIcon: Icon(Icons.meeting_room_rounded, color: Color(0xFF4F46E5)),
-              label: 'Phòng',
+              label: 'Quản lý phòng',
             ),
             NavigationDestination(
               icon: Icon(Icons.people_outline_rounded),

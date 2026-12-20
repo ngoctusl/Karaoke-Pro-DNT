@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import '../../services/database_service.dart';
 import '../../services/report_export_service.dart';
 import '../../services/settings_service.dart';
+import '../../services/vip_service.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/invoice_dialog.dart';
+import '../vip_upgrade_screen.dart';
 
 enum ReportPeriodType { today, week, month, year, custom }
 
@@ -92,6 +94,13 @@ class _ReportsTabState extends State<ReportsTab> {
   }
 
   Future<void> _handleExport(String type) async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng xuất và chia sẻ báo cáo (Zalo, Excel CSV, PDF) yêu cầu gói VIP.',
+      );
+      return;
+    }
     final summary = _summary;
     if (summary == null) return;
     final settings = SettingsService.instance.current;

@@ -24,6 +24,13 @@ class CatalogTab extends StatefulWidget {
 }
 
 class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateMixin {
+  static const List<String> _unitOptions = [
+    'giờ',
+    'phút',
+    'block 15 phút',
+    'block 30 phút',
+    'lượt',
+  ];
   late final TabController _tabCtrl;
 
   @override
@@ -50,37 +57,50 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     final rateCtrl = TextEditingController(
       text: existing != null ? existing.hourlyRate.round().toString() : '',
     );
-    final unitCtrl = TextEditingController(text: existing?.unit ?? 'giờ');
+    String selectedUnit = existing != null && _unitOptions.contains(existing.unit)
+        ? existing.unit
+        : 'giờ';
     final noteCtrl = TextEditingController(text: existing?.note ?? '');
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Thêm phòng mới' : 'Chỉnh sửa phòng'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên phòng *')),
-              const SizedBox(height: 10),
-              TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
-              const SizedBox(height: 10),
-              TextField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'Đơn vị tính')),
-              const SizedBox(height: 10),
-              TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(existing == null ? 'Thêm phòng mới' : 'Chỉnh sửa phòng'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên phòng *')),
+                const SizedBox(height: 10),
+                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: selectedUnit,
+                  decoration: const InputDecoration(labelText: 'Đơn vị tính'),
+                  items: _unitOptions
+                      .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setLocal(() => selectedUnit = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+            FilledButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().isEmpty) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
-          FilledButton(
-            onPressed: () {
-              if (nameCtrl.text.trim().isEmpty) return;
-              Navigator.of(ctx).pop(true);
-            },
-            child: const Text('Lưu'),
-          ),
-        ],
       ),
     );
 
@@ -90,7 +110,7 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
         id: existing?.id,
         name: nameCtrl.text.trim(),
         hourlyRate: rate,
-        unit: unitCtrl.text.trim().isEmpty ? 'giờ' : unitCtrl.text.trim(),
+        unit: selectedUnit,
         note: noteCtrl.text.trim(),
       ));
       widget.onRefresh();
@@ -109,40 +129,53 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     final rateCtrl = TextEditingController(
       text: existing != null ? existing.hourlyRate.round().toString() : '',
     );
-    final unitCtrl = TextEditingController(text: existing?.unit ?? 'giờ');
+    String selectedUnit = existing != null && _unitOptions.contains(existing.unit)
+        ? existing.unit
+        : 'giờ';
     final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
     final noteCtrl = TextEditingController(text: existing?.note ?? '');
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Thêm nhân viên' : 'Chỉnh sửa nhân viên'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhân viên *')),
-              const SizedBox(height: 10),
-              TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
-              const SizedBox(height: 10),
-              TextField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'Đơn vị tính')),
-              const SizedBox(height: 10),
-              TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
-              const SizedBox(height: 10),
-              TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(existing == null ? 'Thêm nhân viên' : 'Chỉnh sửa nhân viên'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhân viên *')),
+                const SizedBox(height: 10),
+                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: selectedUnit,
+                  decoration: const InputDecoration(labelText: 'Đơn vị tính'),
+                  items: _unitOptions
+                      .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setLocal(() => selectedUnit = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
+                const SizedBox(height: 10),
+                TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+            FilledButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().isEmpty) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
-          FilledButton(
-            onPressed: () {
-              if (nameCtrl.text.trim().isEmpty) return;
-              Navigator.of(ctx).pop(true);
-            },
-            child: const Text('Lưu'),
-          ),
-        ],
       ),
     );
 
@@ -152,7 +185,7 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
         id: existing?.id,
         name: nameCtrl.text.trim(),
         hourlyRate: rate,
-        unit: unitCtrl.text.trim().isEmpty ? 'giờ' : unitCtrl.text.trim(),
+        unit: selectedUnit,
         phone: phoneCtrl.text.trim(),
         note: noteCtrl.text.trim(),
       ));
@@ -308,10 +341,12 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
               children: [
                 const Icon(Icons.workspace_premium_rounded, size: 18, color: Color(0xFFD97706)),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Bản Free: tối đa $kFreeMaxRooms phòng & $kFreeMaxStaff nhân viên',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                    vip.expiresAt != null && (widget.rooms.length > kFreeMaxRooms || widget.staff.length > kFreeMaxStaff)
+                        ? 'Gói VIP đã hết hạn. Gia hạn VIP để mở khóa toàn bộ phòng & nhân viên.'
+                        : 'Mở VIP để mở khóa nhiều chức năng khác.',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
                   ),
                 ),
                 TextButton(

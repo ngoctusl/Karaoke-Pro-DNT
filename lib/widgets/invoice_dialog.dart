@@ -3,6 +3,8 @@ import 'package:share_plus/share_plus.dart';
 import '../models/models.dart';
 import '../services/printer_service.dart';
 import '../services/settings_service.dart';
+import '../services/vip_service.dart';
+import '../screens/vip_upgrade_screen.dart';
 
 class InvoicePreviewDialog extends StatefulWidget {
   final InvoiceRecord invoice;
@@ -24,6 +26,13 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
   bool _printing = false;
 
   Future<void> _printThermal() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng sử dụng máy in nhiệt yêu cầu gói VIP.',
+      );
+      return;
+    }
     setState(() => _printing = true);
     try {
       await PrinterService.instance.printInvoice(
@@ -48,6 +57,13 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
   }
 
   Future<void> _shareText() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng chia sẻ hóa đơn yêu cầu gói VIP.',
+      );
+      return;
+    }
     final text = PrinterService.instance.buildReceiptPlainText(
       widget.invoice,
       SettingsService.instance.current,

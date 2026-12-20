@@ -242,8 +242,9 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
                     children: [
                       Text('Quyền lợi gói VIP', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                       SizedBox(height: 10),
-                      _BenefitRow(text: 'Không giới hạn số lượng phòng hát'),
-                      _BenefitRow(text: 'Không giới hạn số lượng nhân viên phục vụ'),
+                      _BenefitRow(text: 'Không giới hạn số lượng phòng & nhân viên'),
+                      _BenefitRow(text: 'Kết nối & in hóa đơn máy in nhiệt (Bluetooth / LAN)'),
+                      _BenefitRow(text: 'Xuất & chia sẻ hóa đơn, báo cáo (PDF, Excel CSV, Zalo) và sao lưu JSON'),
                       _BenefitRow(text: 'Đồng bộ Google Drive dùng song song nhiều máy'),
                       _BenefitRow(text: 'Tự động kích hoạt sau 3–5 giây khi chuyển khoản VietQR'),
                     ],
