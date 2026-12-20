@@ -38,6 +38,7 @@ class StaffTab extends StatelessWidget {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      backgroundColor: Colors.white,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -93,6 +94,7 @@ class StaffTab extends StatelessWidget {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      backgroundColor: Colors.white,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -100,22 +102,22 @@ class StaffTab extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                item.entry.staffName,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text('Đang phục vụ tại: ${item.session.roomName}'),
-              Text('Bắt đầu lúc: ${formatDateTime(item.entry.startTime)}'),
-              Text('Thời gian hoạt động: ${formatDurationHms(elapsed)}'),
-              Text('Đơn giá: ${formatVnd(item.entry.hourlyRate)} / giờ'),
-              Text(
-                'Tạm tính: ${formatVnd(estFee)}',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: Theme.of(ctx).colorScheme.primary,
-                ),
+              Text(item.entry.staffName, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              _infoRow('Phòng đang phục vụ', item.session.roomName),
+              _infoRow('Bắt đầu lúc', formatDateTime(item.entry.startTime)),
+              _infoRow('Thời gian làm', formatDurationHms(elapsed)),
+              _infoRow('Đơn giá', '${formatVnd(item.entry.hourlyRate)} / giờ'),
+              const Divider(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Tạm tính', style: TextStyle(fontWeight: FontWeight.w600)),
+                  Text(
+                    formatVnd(estFee),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Theme.of(ctx).colorScheme.primary),
+                  ),
+                ],
               ),
               const SizedBox(height: 18),
               Row(
@@ -129,8 +131,8 @@ class StaffTab extends StatelessWidget {
                           onRefresh();
                         }
                       },
-                      icon: const Icon(Icons.stop_circle_outlined),
-                      label: const Text('Chốt ca rời phòng'),
+                      icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                      label: const Text('Chốt ca'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -145,7 +147,7 @@ class StaffTab extends StatelessWidget {
                         );
                         onRefresh();
                       },
-                      icon: const Icon(Icons.meeting_room_rounded),
+                      icon: const Icon(Icons.meeting_room_rounded, size: 18),
                       label: const Text('Xem phòng'),
                     ),
                   ),
@@ -158,9 +160,21 @@ class StaffTab extends StatelessWidget {
     );
   }
 
+  Widget _infoRow(String label, String val) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Color(0xFF6B7280), fontSize: 13.5)),
+          Text(val, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final settings = SettingsService.instance.current;
 
     final List<_ActiveStaffItem> workingList = [];
@@ -178,96 +192,91 @@ class StaffTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 90),
         children: [
-          // TOP SECTION: FREE STAFF
+          // KPI strip
           Row(
             children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle),
-              ),
+              _kpiTile('Nhân viên rảnh', '${freeStaff.length}', const Color(0xFF10B981)),
               const SizedBox(width: 8),
-              Text(
-                'Nhân viên đang rảnh (${freeStaff.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
+              _kpiTile('Đang phục vụ', '${workingList.length}', const Color(0xFFEA580C)),
             ],
           ),
+          const SizedBox(height: 16),
+
+          // TOP: FREE STAFF
+          _sectionHeader('Nhân viên đang rảnh', freeStaff.length, const Color(0xFF10B981)),
           const SizedBox(height: 8),
           if (freeStaff.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withAlpha(110),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text('Không có nhân viên rảnh.'),
-            )
+            _emptyNotice('Không có nhân viên rảnh.')
           else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: freeStaff.map((m) {
-                return InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _assignFreeStaffToRoom(context, m),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withAlpha(24),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.green.withAlpha(90)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.person_rounded, size: 18, color: Colors.green),
-                            const SizedBox(width: 4),
-                            Text(m.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${formatVnd(m.hourlyRate)}/${m.unit}',
-                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                        ),
-                      ],
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 2.0,
+              ),
+              itemCount: freeStaff.length,
+              itemBuilder: (_, i) {
+                final m = freeStaff[i];
+                return Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _assignFreeStaffToRoom(context, m),
+                    child: Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFD1FAE5)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.person_rounded, size: 17, color: Color(0xFF10B981)),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  m.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${formatNumber(m.hourlyRate)}đ/h',
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                              ),
+                              const Text(
+                                '+ Vào phòng',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF059669)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
-              }).toList(),
+              },
             ),
 
-          const SizedBox(height: 22),
-          // BOTTOM SECTION: WORKING STAFF
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: const BoxDecoration(color: Colors.deepOrange, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Nhân viên đang hoạt động (${workingList.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
+          const SizedBox(height: 20),
+          // BOTTOM: WORKING STAFF
+          _sectionHeader('Nhân viên đang hoạt động', workingList.length, const Color(0xFFEA580C)),
           const SizedBox(height: 8),
           if (workingList.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest.withAlpha(110),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text('Chưa có nhân viên nào đang phục vụ trong phòng.'),
-            )
+            _emptyNotice('Chưa có nhân viên nào đang phục vụ trong phòng.')
           else
             ...workingList.map((item) {
               final elapsed = item.entry.elapsed(now);
@@ -278,35 +287,34 @@ class StaffTab extends StatelessWidget {
                 item.entry.hourlyRate,
                 settings.billingRoundingMode,
               );
+              final accent = isOvertime ? const Color(0xFFDC2626) : const Color(0xFFEA580C);
 
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                shape: RoundedRectangleBorder(
+              return Container(
+                margin: const EdgeInsets.only(bottom: 9),
+                decoration: BoxDecoration(
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(
-                    color: isOvertime ? cs.error : Colors.deepOrange.withAlpha(120),
-                    width: isOvertime ? 1.8 : 1.0,
+                  border: Border.all(
+                    color: isOvertime ? const Color(0xFFFCA5A5) : const Color(0xFFE5E7EB),
+                    width: isOvertime ? 1.5 : 1.0,
                   ),
                 ),
                 child: ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   onTap: () => _showActiveStaffDetail(context, item),
                   leading: CircleAvatar(
-                    backgroundColor: isOvertime ? cs.errorContainer : Colors.deepOrange.withAlpha(35),
-                    child: Icon(
-                      Icons.record_voice_over_rounded,
-                      color: isOvertime ? cs.error : Colors.deepOrange,
-                    ),
+                    backgroundColor: accent.withAlpha(24),
+                    child: Icon(Icons.record_voice_over_rounded, color: accent, size: 20),
                   ),
                   title: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(item.entry.staffName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Expanded(
+                        child: Text(item.entry.staffName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                      ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isOvertime ? cs.error : Colors.deepOrange,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(16)),
                         child: Text(
                           formatDurationHms(elapsed),
                           style: const TextStyle(
@@ -319,26 +327,82 @@ class StaffTab extends StatelessWidget {
                       ),
                     ],
                   ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 4),
-                      Text(
-                        'Phòng: ${item.session.roomName}  •  Tạm tính: ${formatVnd(fee)}',
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      if (isOvertime)
-                        Text(
-                          'Cảnh báo: Đã làm vượt ${formatMinutesVi(settings.staffOvertimeMinutes)}!',
-                          style: TextStyle(color: cs.error, fontSize: 12, fontWeight: FontWeight.bold),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              item.session.roomName,
+                              style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF374151), fontSize: 13),
+                            ),
+                            Text(
+                              formatVnd(fee),
+                              style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary, fontSize: 13.5),
+                            ),
+                          ],
                         ),
-                    ],
+                        if (isOvertime)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              'Cảnh báo: Đã làm vượt ${formatMinutesVi(settings.staffOvertimeMinutes)}',
+                              style: const TextStyle(color: Color(0xFFDC2626), fontSize: 11.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               );
             }),
         ],
       ),
+    );
+  }
+
+  Widget _kpiTile(String label, String value, Color accent) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+            Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: accent)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionHeader(String title, int count, Color dotColor) {
+    return Row(
+      children: [
+        Container(width: 9, height: 9, decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle)),
+        const SizedBox(width: 7),
+        Text('$title ($count)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF111827))),
+      ],
+    );
+  }
+
+  Widget _emptyNotice(String text) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Text(text, style: const TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
     );
   }
 }

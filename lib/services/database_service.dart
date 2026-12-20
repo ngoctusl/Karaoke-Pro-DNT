@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
+import 'drive_sync_service.dart';
 
 class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
@@ -17,10 +18,22 @@ class DatabaseService {
     final fullPath = p.join(dbPath, 'karaoke_pro_dnt.db');
     _db = await openDatabase(
       fullPath,
-      version: 1,
+      version: 2,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     return _db!;
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_invoices_created_at ON invoices(created_at)',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_sessions_status ON room_sessions(status)',
+      );
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -123,6 +136,13 @@ class DatabaseService {
       )
     ''');
 
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_invoices_created_at ON invoices(created_at)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_sessions_status ON room_sessions(status)',
+    );
+
     await _seedInitialData(db);
   }
 
@@ -173,16 +193,21 @@ class DatabaseService {
 
   Future<int> saveRoom(KaraokeRoom room) async {
     final db = await database;
+    int id;
     if (room.id == null) {
-      return db.insert('rooms', room.toMap());
+      id = await db.insert('rooms', room.toMap());
+    } else {
+      await db.update('rooms', room.toMap(), where: 'id = ?', whereArgs: [room.id]);
+      id = room.id!;
     }
-    await db.update('rooms', room.toMap(), where: 'id = ?', whereArgs: [room.id]);
-    return room.id!;
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+    return id;
   }
 
   Future<void> deleteRoom(int id) async {
     final db = await database;
     await db.update('rooms', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
   // ==================== STAFF CRUD ====================
@@ -198,16 +223,21 @@ class DatabaseService {
 
   Future<int> saveStaff(StaffMember staff) async {
     final db = await database;
+    int id;
     if (staff.id == null) {
-      return db.insert('staff', staff.toMap());
+      id = await db.insert('staff', staff.toMap());
+    } else {
+      await db.update('staff', staff.toMap(), where: 'id = ?', whereArgs: [staff.id]);
+      id = staff.id!;
     }
-    await db.update('staff', staff.toMap(), where: 'id = ?', whereArgs: [staff.id]);
-    return staff.id!;
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+    return id;
   }
 
   Future<void> deleteStaff(int id) async {
     final db = await database;
     await db.update('staff', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
   // ==================== MENU ITEMS CRUD ====================
@@ -223,16 +253,21 @@ class DatabaseService {
 
   Future<int> saveMenuItem(MenuItemModel item) async {
     final db = await database;
+    int id;
     if (item.id == null) {
-      return db.insert('menu_items', item.toMap());
+      id = await db.insert('menu_items', item.toMap());
+    } else {
+      await db.update('menu_items', item.toMap(), where: 'id = ?', whereArgs: [item.id]);
+      id = item.id!;
     }
-    await db.update('menu_items', item.toMap(), where: 'id = ?', whereArgs: [item.id]);
-    return item.id!;
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+    return id;
   }
 
   Future<void> deleteMenuItem(int id) async {
     final db = await database;
     await db.update('menu_items', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
   // ==================== ACTIVE SESSIONS ====================
@@ -554,6 +589,8 @@ class DatabaseService {
       return txn.insert('invoices', invoice.toMap());
     });
 
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+
     return InvoiceRecord(
       id: insertedId,
       invoiceCode: invoice.invoiceCode,
@@ -579,6 +616,12 @@ class DatabaseService {
   }
 
   // ==================== INVOICES & REPORTS ====================
+  Future<int> getInvoiceCount() async {
+    final db = await database;
+    final res = await db.rawQuery('SELECT COUNT(*) as c FROM invoices');
+    return Sqflite.firstIntValue(res) ?? 0;
+  }
+
   Future<List<InvoiceRecord>> getInvoicesInRange(DateTime start, DateTime end) async {
     final db = await database;
     final rows = await db.query(
@@ -596,11 +639,55 @@ class DatabaseService {
     final payload = {
       'exported_at': DateTime.now().toIso8601String(),
       'app': 'Karaoke Pro - DNT',
+      'schema_version': 2,
       'rooms': await db.query('rooms'),
       'staff': await db.query('staff'),
       'menu_items': await db.query('menu_items'),
       'invoices': await db.query('invoices'),
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  Future<Map<String, int>> importFullBackupJson(String jsonText) async {
+    final decoded = jsonDecode(jsonText);
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception('Định dạng dữ liệu sao lưu không hợp lệ.');
+    }
+    final rooms = (decoded['rooms'] as List<dynamic>?) ?? const [];
+    final staff = (decoded['staff'] as List<dynamic>?) ?? const [];
+    final items = (decoded['menu_items'] as List<dynamic>?) ?? const [];
+    final invoices = (decoded['invoices'] as List<dynamic>?) ?? const [];
+
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('rooms');
+      await txn.delete('staff');
+      await txn.delete('menu_items');
+      await txn.delete('invoices');
+
+      for (final r in rooms) {
+        await txn.insert('rooms', Map<String, Object?>.from(r as Map),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final s in staff) {
+        await txn.insert('staff', Map<String, Object?>.from(s as Map),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final it in items) {
+        await txn.insert('menu_items', Map<String, Object?>.from(it as Map),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final inv in invoices) {
+        await txn.insert('invoices', Map<String, Object?>.from(inv as Map),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+
+    return {
+      'rooms': rooms.length,
+      'staff': staff.length,
+      'items': items.length,
+      'invoices': invoices.length,
+    };
   }
 }

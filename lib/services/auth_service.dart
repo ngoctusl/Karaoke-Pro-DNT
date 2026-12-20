@@ -6,12 +6,28 @@ class AuthService {
   static final AuthService instance = AuthService._();
   AuthService._();
 
+  static const String kDriveAppDataScope =
+      'https://www.googleapis.com/auth/drive.appdata';
+
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    scopes: const ['email', 'profile'],
+    scopes: const ['email', 'profile', kDriveAppDataScope],
   );
 
   AppUser? _currentUser;
   AppUser? get currentUser => _currentUser;
+
+  GoogleSignInAccount? get googleAccount => _googleSignIn.currentUser;
+
+  Future<Map<String, String>?> getGoogleAuthHeaders() async {
+    try {
+      var account = _googleSignIn.currentUser;
+      account ??= await _googleSignIn.signInSilently();
+      if (account == null) return null;
+      return await account.authHeaders;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<AppUser?> restoreSession() async {
     try {

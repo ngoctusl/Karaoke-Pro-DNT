@@ -535,6 +535,7 @@ class AppSettings {
   final String billingRoundingMode; // 'exact' | 'block15' | 'block30' | 'min60'
   final bool autoDownloadUpdate;
   final String updateRepo;
+  final bool autoBackupGoogleDrive;
 
   const AppSettings({
     this.shopName = 'KARAOKE PRO - DNT',
@@ -558,6 +559,7 @@ class AppSettings {
     this.billingRoundingMode = 'exact',
     this.autoDownloadUpdate = true,
     this.updateRepo = 'ngoctusl/Karaoke-Pro-DNT',
+    this.autoBackupGoogleDrive = true,
   });
 
   AppSettings copyWith({
@@ -582,6 +584,7 @@ class AppSettings {
     String? billingRoundingMode,
     bool? autoDownloadUpdate,
     String? updateRepo,
+    bool? autoBackupGoogleDrive,
   }) {
     return AppSettings(
       shopName: shopName ?? this.shopName,
@@ -605,6 +608,7 @@ class AppSettings {
       billingRoundingMode: billingRoundingMode ?? this.billingRoundingMode,
       autoDownloadUpdate: autoDownloadUpdate ?? this.autoDownloadUpdate,
       updateRepo: updateRepo ?? this.updateRepo,
+      autoBackupGoogleDrive: autoBackupGoogleDrive ?? this.autoBackupGoogleDrive,
     );
   }
 }

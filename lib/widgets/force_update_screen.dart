@@ -1,0 +1,208 @@
+import 'package:flutter/material.dart';
+import '../app_version.dart';
+import '../services/update_service.dart';
+
+/// Full-screen non-dismissible gate that blocks app usage whenever a newer
+/// version has been detected until the user installs it (even if offline).
+class ForceUpdateScreen extends StatelessWidget {
+  final UpdateState updateState;
+
+  const ForceUpdateScreen({super.key, required this.updateState});
+
+  Future<void> _installNow(BuildContext context) async {
+    try {
+      final res = await UpdateService.instance.installReadyApk();
+      if (!context.mounted) return;
+      if (res == 'NEED_PERMISSION') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Vui lòng bật "Cho phép cài đặt ứng dụng từ nguồn này" rồi bấm Cài đặt ngay.'),
+          ),
+        );
+      } else if (res == 'MISSING') {
+        await UpdateService.instance.downloadLatestApk();
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không mở được trình cài đặt: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDownloading = updateState.status == UpdateStatus.downloading;
+    final isReady = updateState.status == UpdateStatus.readyToInstall;
+    final pct = (updateState.progress * 100).round();
+
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF5F7FB),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withAlpha(15),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: cs.primary.withAlpha(24),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Icon(
+                          isReady ? Icons.system_update_rounded : Icons.cloud_download_rounded,
+                          size: 38,
+                          color: cs.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'Bắt buộc cập nhật ứng dụng',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _verPill('Hiện tại: v$kAppVersion', const Color(0xFFF3F4F6), const Color(0xFF4B5563)),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6),
+                            child: Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF9CA3AF)),
+                          ),
+                          _verPill(
+                            'Bản mới: v${updateState.latestVersion ?? ""}',
+                            const Color(0xFFDCFCE7),
+                            const Color(0xFF15803D),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        isReady
+                            ? 'Bản cập nhật mới nhất đã được tải sẵn về máy. Bạn cần cài đặt để tiếp tục sử dụng (toàn bộ dữ liệu được giữ nguyên).'
+                            : isDownloading
+                                ? 'Đang tự động tải bản cập nhật mới nhất ($pct%)...'
+                                : 'Ứng dụng đã có phiên bản mới bắt buộc. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13.5, color: Color(0xFF4B5563), height: 1.45),
+                      ),
+                      if (updateState.releaseNotes != null && updateState.releaseNotes!.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF9FAFB),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                          ),
+                          child: Text(
+                            updateState.releaseNotes!,
+                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151), height: 1.4),
+                          ),
+                        ),
+                      ],
+                      if (isDownloading) ...[
+                        const SizedBox(height: 18),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            minHeight: 8,
+                            value: updateState.progress > 0 ? updateState.progress : null,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '$pct%',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: cs.primary),
+                        ),
+                      ],
+                      if (updateState.errorMessage != null && !isDownloading) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: Text(
+                            updateState.errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C)),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 22),
+                      if (isReady)
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: FilledButton.icon(
+                            onPressed: () => _installNow(context),
+                            icon: const Icon(Icons.install_mobile_rounded),
+                            label: Text(
+                              'Cài đặt ngay (v${updateState.latestVersion ?? ""})',
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        )
+                      else if (!isDownloading)
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: FilledButton.icon(
+                            onPressed: () => UpdateService.instance.downloadLatestApk(),
+                            icon: const Icon(Icons.download_rounded),
+                            label: const Text(
+                              'Tải bản cập nhật ngay',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _verPill(String text, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+    );
+  }
+}

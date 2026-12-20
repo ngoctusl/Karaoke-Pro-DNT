@@ -33,6 +33,7 @@ class SettingsService {
       billingRoundingMode: p.getString('billing_rounding_mode') ?? 'exact',
       autoDownloadUpdate: p.getBool('auto_download_update') ?? true,
       updateRepo: p.getString('update_repo') ?? kDefaultGitHubRepo,
+      autoBackupGoogleDrive: p.getBool('auto_backup_google_drive') ?? true,
     );
     return _current;
   }
@@ -61,5 +62,6 @@ class SettingsService {
     await p.setString('billing_rounding_mode', s.billingRoundingMode);
     await p.setBool('auto_download_update', s.autoDownloadUpdate);
     await p.setString('update_repo', s.updateRepo);
+    await p.setBool('auto_backup_google_drive', s.autoBackupGoogleDrive);
   }
 }

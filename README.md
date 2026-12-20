@@ -39,3 +39,8 @@
 - Ứng dụng tích hợp sẵn khóa ký phát hành cố định 25 năm (`keystore/karaoke_pro_dnt_release.jks`), cho phép **cập nhật đè trực tiếp không cần gỡ app và không mất dữ liệu**.
 - Mặc định bật **Tự động tải bản cập nhật mới** từ GitHub Releases (có thể bật/tắt trong Cài đặt). Khi có bản mới, app sẽ tự tải ngầm, thông báo và hiển thị nút **Cập nhật** ngay trên thanh tiêu đề để bạn chạm cài đặt.
 - **SHA-1 cố định cho Google Sign-In**: `41:85:76:28:4B:19:60:C2:8C:EF:37:BD:DF:E8:9E:5B:45:AD:79:AA`
+
+## Đồng bộ & Khôi phục dữ liệu Google Drive (v1.0.3+)
+- Khi đăng nhập Google, ứng dụng xin quyền lưu trữ riêng tư (`drive.appdata`) để tự động sao lưu toàn bộ phòng, nhân viên, đồ ăn và lịch sử hóa đơn lên Google Drive của bạn sau mỗi lần thanh toán hoặc chỉnh sửa danh mục.
+- Khi đổi máy hoặc cài lại app, chỉ cần đăng nhập lại đúng tài khoản Google, ứng dụng sẽ tự phát hiện bản sao lưu trên Drive và hỏi khôi phục 1 chạm (hoặc vào **Cài đặt → Đồng bộ Google Drive → Khôi phục Drive** bất cứ lúc nào).
+- **Lưu ý cấu hình trên Google Cloud Console**: Ngoài việc tạo Android OAuth Client ID với package `vn.dnt.karaoke.karaoke_pro_dnt` và SHA-1 cố định ở trên, hãy vào **APIs & Services → Library** và bấm **Enable** cho **Google Drive API**.

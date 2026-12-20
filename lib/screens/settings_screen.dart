@@ -6,6 +6,7 @@ import '../app_version.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
+import '../services/drive_sync_service.dart';
 import '../services/native_bridge.dart';
 import '../services/overtime_monitor.dart';
 import '../services/printer_service.dart';
@@ -34,7 +35,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _lanPortCtrl;
   late TextEditingController _roomLimitCtrl;
   late TextEditingController _staffLimitCtrl;
-  late TextEditingController _updateRepoCtrl;
 
   bool _printingTest = false;
   bool _scanningBt = false;
@@ -52,7 +52,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _lanPortCtrl = TextEditingController(text: _s.printerLanPort.toString());
     _roomLimitCtrl = TextEditingController(text: (_s.roomOvertimeMinutes / 60).toStringAsFixed(1));
     _staffLimitCtrl = TextEditingController(text: (_s.staffOvertimeMinutes / 60).toStringAsFixed(1));
-    _updateRepoCtrl = TextEditingController(text: _s.updateRepo);
   }
 
   @override
@@ -66,7 +65,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _lanPortCtrl.dispose();
     _roomLimitCtrl.dispose();
     _staffLimitCtrl.dispose();
-    _updateRepoCtrl.dispose();
     super.dispose();
   }
 
@@ -74,7 +72,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final roomHours = double.tryParse(_roomLimitCtrl.text.replaceAll(',', '.').trim()) ?? 2.0;
     final staffHours = double.tryParse(_staffLimitCtrl.text.replaceAll(',', '.').trim()) ?? 2.0;
     final lanPort = int.tryParse(_lanPortCtrl.text.trim()) ?? 9100;
-    final repoText = _updateRepoCtrl.text.trim();
 
     return _s.copyWith(
       shopName: _shopNameCtrl.text.trim().isEmpty ? 'KARAOKE PRO - DNT' : _shopNameCtrl.text.trim(),
@@ -86,7 +83,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       printerLanPort: lanPort,
       roomOvertimeMinutes: (roomHours * 60).round().clamp(5, 1440),
       staffOvertimeMinutes: (staffHours * 60).round().clamp(5, 1440),
-      updateRepo: repoText.isEmpty ? kDefaultGitHubRepo : repoText,
     );
   }
 
@@ -100,6 +96,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Đã lưu cài đặt thành công!')),
     );
+  }
+
+  Future<void> _backupDriveNow() async {
+    try {
+      await DriveSyncService.instance.backupToDrive(silent: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã sao lưu toàn bộ dữ liệu lên Google Drive!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi sao lưu Google Drive: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _restoreDriveNow() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Khôi phục từ Google Drive?'),
+        content: const Text(
+          'Toàn bộ danh mục phòng, nhân viên, đồ ăn và lịch sử hóa đơn trên máy sẽ được cập nhật theo bản sao lưu trên Google Drive.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Khôi phục')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    try {
+      final stats = await DriveSyncService.instance.restoreFromDrive();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Khôi phục thành công: ${stats['rooms']} phòng, ${stats['staff']} nhân viên, '
+            '${stats['items']} món, ${stats['invoices']} hóa đơn.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi khôi phục: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   Future<void> _pickBluetoothPrinter() async {
@@ -197,346 +249,414 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await Share.shareXFiles([XFile(file.path)], subject: 'Sao lưu dữ liệu Karaoke Pro - DNT');
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final user = AuthService.instance.currentUser;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cài đặt'),
-        actions: [
-          FilledButton.icon(
-            onPressed: _saveSettings,
-            icon: const Icon(Icons.save_rounded, size: 18),
-            label: const Text('Lưu'),
-          ),
-          const SizedBox(width: 8),
-        ],
+  Widget _groupCard({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 0. App Auto-Update Section
-          _sectionTitle('Cập nhật ứng dụng'),
-          ValueListenableBuilder<UpdateState>(
-            valueListenable: UpdateService.instance.state,
-            builder: (ctx, st, _) {
-              final isReady = st.status == UpdateStatus.readyToInstall;
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Karaoke Pro - DNT',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                              ),
-                              Text(
-                                'Phiên bản hiện tại: v$kAppVersion (Build $kAppBuildNumber)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                          FilledButton.tonalIcon(
-                            onPressed: () {
-                              if (!isReady && st.status != UpdateStatus.downloading) {
-                                final updated = _collectForm();
-                                SettingsService.instance.save(updated);
-                                UpdateService.instance.checkForUpdates(silent: false);
-                              }
-                              UpdateDialog.show(context);
-                            },
-                            icon: Icon(
-                              isReady ? Icons.system_update_rounded : Icons.refresh_rounded,
-                              size: 18,
-                            ),
-                            label: Text(isReady ? 'Cài v${st.latestVersion}' : 'Kiểm tra'),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 16),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: const Text('Tự động tải bản cập nhật mới'),
-                        subtitle: const Text('Tự tải ngầm khi có bản mới và báo để bạn bấm cài đặt'),
-                        value: _s.autoDownloadUpdate,
-                        onChanged: (v) => setState(() => _s = _s.copyWith(autoDownloadUpdate: v)),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: _updateRepoCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Kho phát hành (owner/repo)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-
-          const SizedBox(height: 20),
-          // 1. Account Section
-          _sectionTitle('Tài khoản & Dữ liệu'),
-          Card(
-            child: ListTile(
-              leading: CircleAvatar(
-                child: Icon(user?.isGoogleAccount == true ? Icons.g_mobiledata_rounded : Icons.person_rounded),
-              ),
-              title: Text(user?.displayName ?? 'Chưa đăng nhập', style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(
-                '${user?.email ?? ''}\n${user?.isGoogleAccount == true ? 'Tài khoản Google' : 'Chế độ nội bộ trên máy'}',
-              ),
-              trailing: TextButton(
-                onPressed: () async {
-                  await AuthService.instance.signOut();
-                  if (!mounted) return;
-                  Navigator.of(context).pop();
-                  widget.onSignedOut();
-                },
-                child: const Text('Đăng xuất'),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          OutlinedButton.icon(
-            onPressed: _exportBackup,
-            icon: const Icon(Icons.backup_rounded),
-            label: const Text('Sao lưu & Chia sẻ dữ liệu (JSON)'),
-          ),
-
-          const SizedBox(height: 20),
-          // 2. Overtime Alerts Section
-          _sectionTitle('Cảnh báo nhắc nhở quá giờ'),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Cảnh báo phòng hoạt động quá giờ'),
-            subtitle: Text('Hiện tại: ${formatMinutesVi(_s.roomOvertimeMinutes)}'),
-            value: _s.enableRoomOvertimeAlert,
-            onChanged: (v) => setState(() => _s = _s.copyWith(enableRoomOvertimeAlert: v)),
-          ),
-          if (_s.enableRoomOvertimeAlert)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: TextField(
-                controller: _roomLimitCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Số giờ quy định cho Phòng (VD: 2 hoặc 2.5)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Cảnh báo nhân viên hoạt động quá giờ'),
-            subtitle: Text('Hiện tại: ${formatMinutesVi(_s.staffOvertimeMinutes)}'),
-            value: _s.enableStaffOvertimeAlert,
-            onChanged: (v) => setState(() => _s = _s.copyWith(enableStaffOvertimeAlert: v)),
-          ),
-          if (_s.enableStaffOvertimeAlert)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: TextField(
-                controller: _staffLimitCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Số giờ quy định cho Nhân viên (VD: 2 hoặc 3)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ),
-
-          const SizedBox(height: 16),
-          // 3. Billing Rounding
-          _sectionTitle('Cách làm tròn giờ tính tiền'),
-          DropdownButtonFormField<String>(
-            value: _s.billingRoundingMode,
-            decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-            items: const [
-              DropdownMenuItem(value: 'exact', child: Text('Chính xác theo từng phút')),
-              DropdownMenuItem(value: 'block15', child: Text('Làm tròn theo block 15 phút')),
-              DropdownMenuItem(value: 'block30', child: Text('Làm tròn theo block 30 phút')),
-              DropdownMenuItem(value: 'min60', child: Text('Tối thiểu 1 giờ, sau đó tính từng phút')),
-            ],
-            onChanged: (v) {
-              if (v != null) setState(() => _s = _s.copyWith(billingRoundingMode: v));
-            },
-          ),
-
-          const SizedBox(height: 22),
-          // 4. Thermal Printer & Receipt Customization
-          _sectionTitle('Máy in nhiệt & Tùy chỉnh hóa đơn'),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'bluetooth', icon: Icon(Icons.bluetooth_rounded), label: Text('Bluetooth')),
-              ButtonSegment(value: 'lan', icon: Icon(Icons.wifi_rounded), label: Text('Mạng LAN / Wi-Fi')),
-            ],
-            selected: {_s.printerType},
-            onSelectionChanged: (v) => setState(() => _s = _s.copyWith(printerType: v.first)),
-          ),
-          const SizedBox(height: 10),
-          if (_s.printerType == 'bluetooth')
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.print_rounded),
-                title: Text(
-                  _s.printerBluetoothName.isEmpty ? 'Chưa chọn máy in Bluetooth' : _s.printerBluetoothName,
-                ),
-                subtitle: Text(
-                  _s.printerBluetoothAddress.isEmpty
-                      ? 'Hãy ghép đôi máy in trong Cài đặt Bluetooth trước'
-                      : _s.printerBluetoothAddress,
-                ),
-                trailing: FilledButton.tonal(
-                  onPressed: _scanningBt ? null : _pickBluetoothPrinter,
-                  child: Text(_scanningBt ? 'Đang quét...' : 'Chọn máy in'),
-                ),
-              ),
-            )
-          else
-            Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: TextField(
-                    controller: _lanIpCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Địa chỉ IP máy in LAN',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _lanPortCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Cổng (9100)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          const SizedBox(height: 10),
           Row(
             children: [
-              const Text('Khổ giấy in nhiệt: ', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('58mm'),
-                selected: _s.paperWidthMm == 58,
-                onSelected: (_) => setState(() => _s = _s.copyWith(paperWidthMm: 58)),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: cs.primary.withAlpha(22),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 17, color: cs.primary),
               ),
               const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('80mm'),
-                selected: _s.paperWidthMm == 80,
-                onSelected: (_) => setState(() => _s = _s.copyWith(paperWidthMm: 80)),
+              Text(
+                title,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF111827)),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _shopNameCtrl,
-            decoration: const InputDecoration(labelText: 'Tên quán trên hóa đơn', border: OutlineInputBorder(), isDense: true),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _shopAddrCtrl,
-            decoration: const InputDecoration(labelText: 'Địa chỉ quán', border: OutlineInputBorder(), isDense: true),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _shopPhoneCtrl,
-            decoration: const InputDecoration(labelText: 'Số điện thoại quán', border: OutlineInputBorder(), isDense: true),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _headerCtrl,
-            decoration: const InputDecoration(labelText: 'Tiêu đề hóa đơn', border: OutlineInputBorder(), isDense: true),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _footerCtrl,
-            decoration: const InputDecoration(labelText: 'Lời cảm ơn chân trang', border: OutlineInputBorder(), isDense: true),
-          ),
-          const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('In tiếng Việt không dấu (ESC/POS chuẩn)'),
-            subtitle: const Text('Tránh lỗi font trên máy in nhiệt Bluetooth/LAN phổ thông'),
-            value: _s.printAsciiOnly,
-            onChanged: (v) => setState(() => _s = _s.copyWith(printAsciiOnly: v)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Hiển thị chi tiết giờ từng nhân viên trên hóa đơn'),
-            value: _s.showStaffDetailOnReceipt,
-            onChanged: (v) => setState(() => _s = _s.copyWith(showStaffDetailOnReceipt: v)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Tự động mở hộp thoại in sau khi thanh toán'),
-            value: _s.autoPromptPrintAfterCheckout,
-            onChanged: (v) => setState(() => _s = _s.copyWith(autoPromptPrintAfterCheckout: v)),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _printingTest ? null : _testPrint,
-                  icon: _printingTest
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.print_rounded),
-                  label: const Text('In thử máy in nhiệt'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _saveSettings,
-                  icon: const Icon(Icons.save_rounded),
-                  label: const Text('Lưu cài đặt'),
-                ),
-              ),
-            ],
-          ),
+          const Divider(height: 20, color: Color(0xFFF3F4F6)),
+          ...children,
         ],
       ),
     );
   }
 
-  Widget _sectionTitle(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.bold,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+  @override
+  Widget build(BuildContext context) {
+    final user = AuthService.instance.currentUser;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Cài đặt', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: _saveSettings,
+              icon: const Icon(Icons.save_rounded, size: 17),
+              label: const Text('Lưu'),
+            ),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 36),
+        children: [
+          // 1. Version & Mandatory Update
+          _groupCard(
+            icon: Icons.system_update_rounded,
+            title: 'Phiên bản ứng dụng',
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Karaoke Pro - DNT', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                      SizedBox(height: 2),
+                      Text(
+                        'Phiên bản: v$kAppVersion (Build $kAppBuildNumber)',
+                        style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+                      ),
+                    ],
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      UpdateService.instance.checkForUpdates(silent: false);
+                      UpdateDialog.show(context);
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 17),
+                    label: const Text('Kiểm tra'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Tự động phát hiện và yêu cầu cập nhật ngay khi có bản mới.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+              ),
+            ],
+          ),
+
+          // 2. Account & Google Drive Sync
+          _groupCard(
+            icon: Icons.cloud_done_rounded,
+            title: 'Tài khoản & Đồng bộ Google Drive',
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: const Color(0xFF4F46E5).withAlpha(24),
+                    child: Icon(
+                      user?.isGoogleAccount == true ? Icons.g_mobiledata_rounded : Icons.person_rounded,
+                      color: const Color(0xFF4F46E5),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user?.displayName ?? 'Chưa đăng nhập',
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                        ),
+                        Text(
+                          user?.email ?? '',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await AuthService.instance.signOut();
+                      if (!mounted) return;
+                      Navigator.of(context).pop();
+                      widget.onSignedOut();
+                    },
+                    child: const Text('Đăng xuất'),
+                  ),
+                ],
+              ),
+              const Divider(height: 18, color: Color(0xFFF3F4F6)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Tự động sao lưu lên Google Drive', style: TextStyle(fontSize: 14)),
+                subtitle: const Text('Lưu tự động sau mỗi lần thanh toán hoặc sửa danh mục', style: TextStyle(fontSize: 12)),
+                value: _s.autoBackupGoogleDrive,
+                onChanged: (v) => setState(() => _s = _s.copyWith(autoBackupGoogleDrive: v)),
+              ),
+              ValueListenableBuilder<DateTime?>(
+                valueListenable: DriveSyncService.instance.lastSyncTime,
+                builder: (_, lastSync, __) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    lastSync == null
+                        ? 'Trạng thái: Chưa đồng bộ lên Drive'
+                        : 'Đồng bộ gần nhất: ${formatDateTime(lastSync)}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: DriveSyncService.instance.isSyncing,
+                builder: (_, syncing, __) => Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: syncing ? null : _backupDriveNow,
+                        icon: syncing
+                            ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.cloud_upload_rounded, size: 17),
+                        label: const Text('Sao lưu Drive'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: syncing ? null : _restoreDriveNow,
+                        icon: const Icon(Icons.cloud_download_rounded, size: 17),
+                        label: const Text('Khôi phục'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  onPressed: _exportBackup,
+                  icon: const Icon(Icons.file_download_outlined, size: 18),
+                  label: const Text('Xuất tệp sao lưu thủ công (JSON)'),
+                ),
+              ),
+            ],
+          ),
+
+          // 3. Overtime Alerts & Billing Rounding
+          _groupCard(
+            icon: Icons.alarm_on_rounded,
+            title: 'Cảnh báo quá giờ & Cách tính tiền',
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Nhắc khi phòng hoạt động quá giờ', style: TextStyle(fontSize: 14)),
+                subtitle: Text('Mức cảnh báo: ${formatMinutesVi(_s.roomOvertimeMinutes)}', style: const TextStyle(fontSize: 12)),
+                value: _s.enableRoomOvertimeAlert,
+                onChanged: (v) => setState(() => _s = _s.copyWith(enableRoomOvertimeAlert: v)),
+              ),
+              if (_s.enableRoomOvertimeAlert)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: TextField(
+                    controller: _roomLimitCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Số giờ quy định cho Phòng (VD: 2 hoặc 2.5)',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Nhắc khi nhân viên làm quá giờ', style: TextStyle(fontSize: 14)),
+                subtitle: Text('Mức cảnh báo: ${formatMinutesVi(_s.staffOvertimeMinutes)}', style: const TextStyle(fontSize: 12)),
+                value: _s.enableStaffOvertimeAlert,
+                onChanged: (v) => setState(() => _s = _s.copyWith(enableStaffOvertimeAlert: v)),
+              ),
+              if (_s.enableStaffOvertimeAlert)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: TextField(
+                    controller: _staffLimitCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Số giờ quy định cho Nhân viên (VD: 2 hoặc 3)',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              DropdownButtonFormField<String>(
+                value: _s.billingRoundingMode,
+                decoration: const InputDecoration(
+                  labelText: 'Làm tròn giờ tính tiền',
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'exact', child: Text('Chính xác theo từng phút')),
+                  DropdownMenuItem(value: 'block15', child: Text('Làm tròn theo block 15 phút')),
+                  DropdownMenuItem(value: 'block30', child: Text('Làm tròn theo block 30 phút')),
+                  DropdownMenuItem(value: 'min60', child: Text('Tối thiểu 1 giờ, sau đó tính từng phút')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _s = _s.copyWith(billingRoundingMode: v));
+                },
+              ),
+            ],
+          ),
+
+          // 4. Thermal Printer & Receipt
+          _groupCard(
+            icon: Icons.print_rounded,
+            title: 'Máy in nhiệt & Mẫu hóa đơn',
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'bluetooth', icon: Icon(Icons.bluetooth_rounded, size: 17), label: Text('Bluetooth')),
+                    ButtonSegment(value: 'lan', icon: Icon(Icons.wifi_rounded, size: 17), label: Text('LAN / Wi-Fi')),
+                  ],
+                  selected: {_s.printerType},
+                  onSelectionChanged: (v) => setState(() => _s = _s.copyWith(printerType: v.first)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (_s.printerType == 'bluetooth')
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FAFB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.print_outlined, size: 20, color: Color(0xFF4B5563)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _s.printerBluetoothName.isEmpty ? 'Chưa chọn máy in Bluetooth' : _s.printerBluetoothName,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                            ),
+                            Text(
+                              _s.printerBluetoothAddress.isEmpty ? 'Ghép đôi trong Bluetooth trước' : _s.printerBluetoothAddress,
+                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: _scanningBt ? null : _pickBluetoothPrinter,
+                        child: Text(_scanningBt ? 'Đang quét...' : 'Chọn'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _lanIpCtrl,
+                        decoration: const InputDecoration(labelText: 'IP máy in LAN', isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _lanPortCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Cổng', isDense: true),
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Text('Khổ giấy:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                  const SizedBox(width: 10),
+                  ChoiceChip(
+                    label: const Text('58mm'),
+                    selected: _s.paperWidthMm == 58,
+                    onSelected: (_) => setState(() => _s = _s.copyWith(paperWidthMm: 58)),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('80mm'),
+                    selected: _s.paperWidthMm == 80,
+                    onSelected: (_) => setState(() => _s = _s.copyWith(paperWidthMm: 80)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: _shopNameCtrl, decoration: const InputDecoration(labelText: 'Tên quán trên hóa đơn', isDense: true)),
+              const SizedBox(height: 8),
+              TextField(controller: _shopAddrCtrl, decoration: const InputDecoration(labelText: 'Địa chỉ quán', isDense: true)),
+              const SizedBox(height: 8),
+              TextField(controller: _shopPhoneCtrl, decoration: const InputDecoration(labelText: 'Số điện thoại quán', isDense: true)),
+              const SizedBox(height: 8),
+              TextField(controller: _headerCtrl, decoration: const InputDecoration(labelText: 'Tiêu đề hóa đơn', isDense: true)),
+              const SizedBox(height: 8),
+              TextField(controller: _footerCtrl, decoration: const InputDecoration(labelText: 'Lời cảm ơn chân trang', isDense: true)),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('In tiếng Việt không dấu (chuẩn ESC/POS)', style: TextStyle(fontSize: 13.5)),
+                value: _s.printAsciiOnly,
+                onChanged: (v) => setState(() => _s = _s.copyWith(printAsciiOnly: v)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Hiển thị chi tiết giờ từng nhân viên', style: TextStyle(fontSize: 13.5)),
+                value: _s.showStaffDetailOnReceipt,
+                onChanged: (v) => setState(() => _s = _s.copyWith(showStaffDetailOnReceipt: v)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Tự động mở in hóa đơn sau thanh toán', style: TextStyle(fontSize: 13.5)),
+                value: _s.autoPromptPrintAfterCheckout,
+                onChanged: (v) => setState(() => _s = _s.copyWith(autoPromptPrintAfterCheckout: v)),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _printingTest ? null : _testPrint,
+                      icon: _printingTest
+                          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.print_rounded, size: 17),
+                      label: const Text('In thử'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _saveSettings,
+                      icon: const Icon(Icons.save_rounded, size: 17),
+                      label: const Text('Lưu cài đặt'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

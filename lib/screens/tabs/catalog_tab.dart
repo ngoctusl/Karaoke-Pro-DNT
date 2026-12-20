@@ -52,26 +52,13 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Tên phòng *', border: OutlineInputBorder()),
-              ),
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên phòng *')),
               const SizedBox(height: 10),
-              TextField(
-                controller: rateCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *', border: OutlineInputBorder()),
-              ),
+              TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
               const SizedBox(height: 10),
-              TextField(
-                controller: unitCtrl,
-                decoration: const InputDecoration(labelText: 'Đơn vị tính', border: OutlineInputBorder()),
-              ),
+              TextField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'Đơn vị tính')),
               const SizedBox(height: 10),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(labelText: 'Ghi chú', border: OutlineInputBorder()),
-              ),
+              TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
             ],
           ),
         ),
@@ -118,32 +105,15 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Tên nhân viên *', border: OutlineInputBorder()),
-              ),
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhân viên *')),
               const SizedBox(height: 10),
-              TextField(
-                controller: rateCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *', border: OutlineInputBorder()),
-              ),
+              TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
               const SizedBox(height: 10),
-              TextField(
-                controller: unitCtrl,
-                decoration: const InputDecoration(labelText: 'Đơn vị tính', border: OutlineInputBorder()),
-              ),
+              TextField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'Đơn vị tính')),
               const SizedBox(height: 10),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Số điện thoại', border: OutlineInputBorder()),
-              ),
+              TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
               const SizedBox(height: 10),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(labelText: 'Ghi chú', border: OutlineInputBorder()),
-              ),
+              TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
             ],
           ),
         ),
@@ -191,40 +161,19 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Tên đồ ăn / đồ dùng *', border: OutlineInputBorder()),
-              ),
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên đồ ăn / đồ dùng *')),
               const SizedBox(height: 10),
-              TextField(
-                controller: priceCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Giá bán (VNĐ) *', border: OutlineInputBorder()),
-              ),
+              TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá bán (VNĐ) *')),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: unitCtrl,
-                      decoration: const InputDecoration(labelText: 'Đơn vị tính', border: OutlineInputBorder()),
-                    ),
-                  ),
+                  Expanded(child: TextField(controller: unitCtrl, decoration: const InputDecoration(labelText: 'Đơn vị tính'))),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: qtyCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Số lượng tồn', border: OutlineInputBorder()),
-                    ),
-                  ),
+                  Expanded(child: TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Số lượng tồn'))),
                 ],
               ),
               const SizedBox(height: 10),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(labelText: 'Ghi chú', border: OutlineInputBorder()),
-              ),
+              TextField(controller: noteCtrl, decoration: const InputDecoration(labelText: 'Ghi chú')),
             ],
           ),
         ),
@@ -278,104 +227,111 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     }
   }
 
+  Widget _catalogCard({
+    required IconData icon,
+    required Color iconBg,
+    required Color iconFg,
+    required String title,
+    required String subtitle,
+    required VoidCallback onEdit,
+    required VoidCallback onDelete,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: ListTile(
+        leading: CircleAvatar(backgroundColor: iconBg, child: Icon(icon, color: iconFg, size: 20)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(icon: const Icon(Icons.edit_outlined, size: 20), onPressed: onEdit),
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, size: 20, color: Color(0xFFDC2626)),
+              onPressed: onDelete,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        TabBar(
-          controller: _tabCtrl,
-          tabs: [
-            Tab(text: 'Phòng (${widget.rooms.length})'),
-            Tab(text: 'Nhân viên (${widget.staff.length})'),
-            Tab(text: 'Đồ ăn/dùng (${widget.menuItems.length})'),
-          ],
+        Container(
+          color: Colors.white,
+          child: TabBar(
+            controller: _tabCtrl,
+            labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+            tabs: [
+              Tab(text: 'Phòng (${widget.rooms.length})'),
+              Tab(text: 'Nhân viên (${widget.staff.length})'),
+              Tab(text: 'Đồ dùng (${widget.menuItems.length})'),
+            ],
+          ),
         ),
         Expanded(
           child: TabBarView(
             controller: _tabCtrl,
             children: [
-              // Rooms CRUD
               _buildListWrapper(
                 onAdd: () => _editRoom(),
                 addLabel: 'Thêm phòng',
                 itemCount: widget.rooms.length,
                 itemBuilder: (_, i) {
                   final r = widget.rooms[i];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.meeting_room_rounded)),
-                      title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('${formatVnd(r.hourlyRate)} / ${r.unit}${r.note.isNotEmpty ? ' • ${r.note}' : ''}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(icon: const Icon(Icons.edit_rounded), onPressed: () => _editRoom(r)),
-                          IconButton(
-                            icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
-                            onPressed: () => _confirmDelete(r.name, () => DatabaseService.instance.deleteRoom(r.id!)),
-                          ),
-                        ],
-                      ),
-                    ),
+                  return _catalogCard(
+                    icon: Icons.meeting_room_rounded,
+                    iconBg: const Color(0xFFEEF2FF),
+                    iconFg: const Color(0xFF4F46E5),
+                    title: r.name,
+                    subtitle: '${formatVnd(r.hourlyRate)} / ${r.unit}${r.note.isNotEmpty ? ' • ${r.note}' : ''}',
+                    onEdit: () => _editRoom(r),
+                    onDelete: () => _confirmDelete(r.name, () => DatabaseService.instance.deleteRoom(r.id!)),
                   );
                 },
               ),
-              // Staff CRUD
               _buildListWrapper(
                 onAdd: () => _editStaff(),
                 addLabel: 'Thêm nhân viên',
                 itemCount: widget.staff.length,
                 itemBuilder: (_, i) {
                   final s = widget.staff[i];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
-                      title: Text(s.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text(
-                        '${formatVnd(s.hourlyRate)} / ${s.unit}'
+                  return _catalogCard(
+                    icon: Icons.person_rounded,
+                    iconBg: const Color(0xFFFEF3C7),
+                    iconFg: const Color(0xFFD97706),
+                    title: s.name,
+                    subtitle: '${formatVnd(s.hourlyRate)} / ${s.unit}'
                         '${s.phone.isNotEmpty ? ' • ${s.phone}' : ''}'
                         '${s.note.isNotEmpty ? ' • ${s.note}' : ''}',
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(icon: const Icon(Icons.edit_rounded), onPressed: () => _editStaff(s)),
-                          IconButton(
-                            icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
-                            onPressed: () => _confirmDelete(s.name, () => DatabaseService.instance.deleteStaff(s.id!)),
-                          ),
-                        ],
-                      ),
-                    ),
+                    onEdit: () => _editStaff(s),
+                    onDelete: () => _confirmDelete(s.name, () => DatabaseService.instance.deleteStaff(s.id!)),
                   );
                 },
               ),
-              // Menu Items CRUD
               _buildListWrapper(
                 onAdd: () => _editMenuItem(),
-                addLabel: 'Thêm đồ ăn / đồ dùng',
+                addLabel: 'Thêm đồ ăn / dùng',
                 itemCount: widget.menuItems.length,
                 itemBuilder: (_, i) {
                   final m = widget.menuItems[i];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.local_bar_rounded)),
-                      title: Text(m.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('${formatVnd(m.unitPrice)} / ${m.unit}  •  Tồn kho: ${m.stockQuantity} ${m.unit}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(icon: const Icon(Icons.edit_rounded), onPressed: () => _editMenuItem(m)),
-                          IconButton(
-                            icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
-                            onPressed: () => _confirmDelete(m.name, () => DatabaseService.instance.deleteMenuItem(m.id!)),
-                          ),
-                        ],
-                      ),
-                    ),
+                  return _catalogCard(
+                    icon: Icons.local_bar_rounded,
+                    iconBg: const Color(0xFFDCFCE7),
+                    iconFg: const Color(0xFF15803D),
+                    title: m.name,
+                    subtitle: '${formatVnd(m.unitPrice)} / ${m.unit}  •  Tồn: ${m.stockQuantity} ${m.unit}',
+                    onEdit: () => _editMenuItem(m),
+                    onDelete: () => _confirmDelete(m.name, () => DatabaseService.instance.deleteMenuItem(m.id!)),
                   );
                 },
               ),

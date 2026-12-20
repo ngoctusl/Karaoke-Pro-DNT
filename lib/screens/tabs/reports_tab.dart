@@ -21,7 +21,7 @@ class _ReportsTabState extends State<ReportsTab> {
   DateTime _customEnd = DateTime.now();
   ReportSummary? _summary;
   bool _loading = true;
-  int _sectionIndex = 0; // 0: Hóa đơn, 1: Phòng, 2: Nhân viên, 3: Đồ tiêu thụ
+  int _sectionIndex = 0;
 
   @override
   void initState() {
@@ -113,39 +113,42 @@ class _ReportsTabState extends State<ReportsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final summary = _summary;
 
     return Column(
       children: [
-        // Period Filter Bar
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-          child: Row(
-            children: [
-              _periodChip('Hôm nay', ReportPeriodType.today),
-              const SizedBox(width: 6),
-              _periodChip('Tuần này', ReportPeriodType.week),
-              const SizedBox(width: 6),
-              _periodChip('Tháng này', ReportPeriodType.month),
-              const SizedBox(width: 6),
-              _periodChip('Năm nay', ReportPeriodType.year),
-              const SizedBox(width: 6),
-              ActionChip(
-                avatar: const Icon(Icons.date_range_rounded, size: 16),
-                label: Text(
-                  _period == ReportPeriodType.custom
-                      ? '${formatDate(_customStart)} - ${formatDate(_customEnd)}'
-                      : 'Tùy chọn ngày',
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _periodChip('Hôm nay', ReportPeriodType.today),
+                const SizedBox(width: 6),
+                _periodChip('Tuần này', ReportPeriodType.week),
+                const SizedBox(width: 6),
+                _periodChip('Tháng này', ReportPeriodType.month),
+                const SizedBox(width: 6),
+                _periodChip('Năm nay', ReportPeriodType.year),
+                const SizedBox(width: 6),
+                ActionChip(
+                  avatar: const Icon(Icons.date_range_rounded, size: 15),
+                  label: Text(
+                    _period == ReportPeriodType.custom
+                        ? '${formatDate(_customStart)} - ${formatDate(_customEnd)}'
+                        : 'Tùy chọn',
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                  backgroundColor: _period == ReportPeriodType.custom ? const Color(0xFFEEF2FF) : Colors.white,
+                  side: const BorderSide(color: Color(0xFFE5E7EB)),
+                  onPressed: _pickCustomDateRange,
                 ),
-                backgroundColor: _period == ReportPeriodType.custom ? cs.primaryContainer : null,
-                onPressed: _pickCustomDateRange,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-
+        const Divider(height: 1, color: Color(0xFFE5E7EB)),
         if (_loading || summary == null)
           const Expanded(child: Center(child: CircularProgressIndicator()))
         else
@@ -153,14 +156,25 @@ class _ReportsTabState extends State<ReportsTab> {
             child: RefreshIndicator(
               onRefresh: _loadReport,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 90),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 90),
                 children: [
-                  // Revenue Summary Card
+                  // Gradient Revenue Hero Card
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: cs.primaryContainer.withAlpha(160),
-                      borderRadius: BorderRadius.circular(14),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF4F46E5), Color(0xFF6366F1)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF4F46E5).withAlpha(55),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,8 +183,8 @@ class _ReportsTabState extends State<ReportsTab> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              '${summary.periodLabel} (${summary.invoices.length} hóa đơn)',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              '${summary.periodLabel} • ${summary.invoices.length} hóa đơn',
+                              style: TextStyle(color: Colors.white.withAlpha(230), fontSize: 13, fontWeight: FontWeight.w500),
                             ),
                             PopupMenuButton<String>(
                               onSelected: _handleExport,
@@ -203,18 +217,15 @@ class _ReportsTabState extends State<ReportsTab> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: cs.primary,
+                                  color: Colors.white.withAlpha(45),
                                   borderRadius: BorderRadius.circular(20),
                                 ),
-                                child: Row(
+                                child: const Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.ios_share_rounded, size: 15, color: cs.onPrimary),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Xuất / Chia sẻ',
-                                      style: TextStyle(color: cs.onPrimary, fontSize: 12, fontWeight: FontWeight.bold),
-                                    ),
+                                    Icon(Icons.ios_share_rounded, size: 14, color: Colors.white),
+                                    SizedBox(width: 4),
+                                    Text('Xuất / Chia sẻ', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                                   ],
                                 ),
                               ),
@@ -224,33 +235,35 @@ class _ReportsTabState extends State<ReportsTab> {
                         const SizedBox(height: 6),
                         Text(
                           formatVnd(summary.totalGrandRevenue),
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: cs.primary,
-                          ),
+                          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _miniBox('Phòng', formatVnd(summary.totalRoomRevenue)),
-                            _miniBox('Nhân viên', formatVnd(summary.totalStaffRevenue)),
-                            _miniBox('Đồ ăn/uống', formatVnd(summary.totalItemsRevenue)),
-                          ],
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withAlpha(38),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              _miniBox('Phòng', formatVnd(summary.totalRoomRevenue)),
+                              _miniBox('Nhân viên', formatVnd(summary.totalStaffRevenue)),
+                              _miniBox('Đồ ăn/uống', formatVnd(summary.totalItemsRevenue)),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
 
-                  // Sub-view Segmented Selector
                   SegmentedButton<int>(
                     segments: const [
-                      ButtonSegment(value: 0, label: Text('Hóa đơn')),
-                      ButtonSegment(value: 1, label: Text('Phòng')),
-                      ButtonSegment(value: 2, label: Text('Nhân viên')),
-                      ButtonSegment(value: 3, label: Text('Đồ dùng')),
+                      ButtonSegment(value: 0, label: Text('Hóa đơn', style: TextStyle(fontSize: 12))),
+                      ButtonSegment(value: 1, label: Text('Phòng', style: TextStyle(fontSize: 12))),
+                      ButtonSegment(value: 2, label: Text('Nhân viên', style: TextStyle(fontSize: 12))),
+                      ButtonSegment(value: 3, label: Text('Đồ dùng', style: TextStyle(fontSize: 12))),
                     ],
                     selected: {_sectionIndex},
                     onSelectionChanged: (s) => setState(() => _sectionIndex = s.first),
@@ -270,9 +283,10 @@ class _ReportsTabState extends State<ReportsTab> {
   }
 
   Widget _periodChip(String label, ReportPeriodType type) {
+    final selected = _period == type;
     return ChoiceChip(
-      label: Text(label),
-      selected: _period == type,
+      label: Text(label, style: TextStyle(fontSize: 12.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+      selected: selected,
       onSelected: (_) {
         setState(() => _period = type);
         _loadReport();
@@ -282,107 +296,112 @@ class _ReportsTabState extends State<ReportsTab> {
 
   Widget _miniBox(String label, String value) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 11)),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        Text(label, style: TextStyle(fontSize: 11, color: Colors.white.withAlpha(205))),
+        const SizedBox(height: 2),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white)),
       ],
     );
   }
 
+  Widget _whiteCard(Widget child) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _emptyMsg(String msg) {
+    return _whiteCard(Padding(
+      padding: const EdgeInsets.all(20),
+      child: Center(child: Text(msg, style: const TextStyle(color: Color(0xFF6B7280)))),
+    ));
+  }
+
   List<Widget> _buildInvoicesList(ReportSummary summary) {
-    if (summary.invoices.isEmpty) {
-      return [const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Chưa có hóa đơn nào trong kỳ này.')))];
-    }
+    if (summary.invoices.isEmpty) return [_emptyMsg('Chưa có hóa đơn nào trong kỳ này.')];
     return summary.invoices.map((inv) {
-      return Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.receipt_long_rounded)),
-          title: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(inv.roomName, style: const TextStyle(fontWeight: FontWeight.bold)),
-              Text(
-                formatVnd(inv.grandTotal),
-                style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
-              ),
-            ],
-          ),
-          subtitle: Text(
-            '${inv.invoiceCode} • ${formatDateTime(inv.startTime)} → ${formatTime(inv.endTime)} (${formatMinutesVi(inv.durationMinutes)})',
-            style: const TextStyle(fontSize: 12),
-          ),
-          onTap: () => InvoicePreviewDialog.show(context, inv),
+      return _whiteCard(ListTile(
+        leading: CircleAvatar(
+          backgroundColor: const Color(0xFFEEF2FF),
+          child: const Icon(Icons.receipt_long_rounded, color: Color(0xFF4F46E5), size: 20),
         ),
-      );
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(inv.roomName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+            Text(
+              formatVnd(inv.grandTotal),
+              style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
+            ),
+          ],
+        ),
+        subtitle: Text(
+          '${inv.invoiceCode} • ${formatDateTime(inv.startTime)} → ${formatTime(inv.endTime)} (${formatMinutesVi(inv.durationMinutes)})',
+          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+        ),
+        onTap: () => InvoicePreviewDialog.show(context, inv),
+      ));
     }).toList();
   }
 
   List<Widget> _buildRoomsReport(ReportSummary summary) {
-    if (summary.roomRows.isEmpty) {
-      return [const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Chưa có dữ liệu phòng trong kỳ này.')))];
-    }
+    if (summary.roomRows.isEmpty) return [_emptyMsg('Chưa có dữ liệu phòng trong kỳ này.')];
     return summary.roomRows.map((r) {
-      return Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.meeting_room_rounded)),
-          title: Text(r.roomName, style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('${r.sessionCount} lượt hát • Tổng thời gian: ${formatMinutesVi(r.totalMinutes)}\nTiền giờ phòng: ${formatVnd(r.roomRevenue)}'),
-          trailing: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const Text('Tổng HĐ', style: TextStyle(fontSize: 11)),
-              Text(
-                formatVnd(r.grandRevenue),
-                style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
-              ),
-            ],
-          ),
+      return _whiteCard(ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFEEF2FF),
+          child: Icon(Icons.meeting_room_rounded, color: Color(0xFF4F46E5), size: 20),
         ),
-      );
+        title: Text(r.roomName, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(
+          '${r.sessionCount} lượt • ${formatMinutesVi(r.totalMinutes)}\nTiền phòng: ${formatVnd(r.roomRevenue)}',
+          style: const TextStyle(fontSize: 12.5),
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const Text('Tổng HĐ', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+            Text(formatVnd(r.grandRevenue), style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+          ],
+        ),
+      ));
     }).toList();
   }
 
   List<Widget> _buildStaffReport(ReportSummary summary) {
-    if (summary.staffRows.isEmpty) {
-      return [const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Chưa có dữ liệu nhân viên trong kỳ này.')))];
-    }
+    if (summary.staffRows.isEmpty) return [_emptyMsg('Chưa có dữ liệu nhân viên trong kỳ này.')];
     return summary.staffRows.map((s) {
-      return Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
-          title: Text(s.staffName, style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('${s.shiftCount} lượt phục vụ • Tổng thời gian: ${formatMinutesVi(s.totalMinutes)}'),
-          trailing: Text(
-            formatVnd(s.totalRevenue),
-            style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
-          ),
+      return _whiteCard(ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFFEF3C7),
+          child: Icon(Icons.person_rounded, color: Color(0xFFD97706), size: 20),
         ),
-      );
+        title: Text(s.staffName, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text('${s.shiftCount} lượt • ${formatMinutesVi(s.totalMinutes)}', style: const TextStyle(fontSize: 12.5)),
+        trailing: Text(formatVnd(s.totalRevenue), style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+      ));
     }).toList();
   }
 
   List<Widget> _buildItemsReport(ReportSummary summary) {
-    if (summary.itemRows.isEmpty) {
-      return [const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Chưa có đồ ăn / đồ dùng tiêu thụ trong kỳ này.')))];
-    }
+    if (summary.itemRows.isEmpty) return [_emptyMsg('Chưa có đồ ăn / đồ dùng tiêu thụ trong kỳ này.')];
     return summary.itemRows.map((i) {
-      return Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.local_bar_rounded)),
-          title: Text(i.itemName, style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('Đã tiêu thụ: ${i.totalQuantity} ${i.unit}'),
-          trailing: Text(
-            formatVnd(i.totalRevenue),
-            style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
-          ),
+      return _whiteCard(ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFDCFCE7),
+          child: Icon(Icons.local_bar_rounded, color: Color(0xFF15803D), size: 20),
         ),
-      );
+        title: Text(i.itemName, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text('Tiêu thụ: ${i.totalQuantity} ${i.unit}', style: const TextStyle(fontSize: 12.5)),
+        trailing: Text(formatVnd(i.totalRevenue), style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+      ));
     }).toList();
   }
 }

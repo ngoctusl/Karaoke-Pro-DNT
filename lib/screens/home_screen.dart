@@ -4,10 +4,12 @@ import '../app_version.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
+import '../services/drive_sync_service.dart';
 import '../services/native_bridge.dart';
 import '../services/overtime_monitor.dart';
 import '../services/settings_service.dart';
 import '../services/update_service.dart';
+import '../utils/formatters.dart';
 import '../widgets/update_dialog.dart';
 import 'settings_screen.dart';
 import 'tabs/catalog_tab.dart';
@@ -33,14 +35,16 @@ class _HomeScreenState extends State<HomeScreen> {
   List<ActiveSessionDetail> _activeSessions = [];
   DateTime _now = DateTime.now();
   Timer? _ticker;
+  bool _checkedCloudRestore = false;
 
   @override
   void initState() {
     super.initState();
     NativeBridge.requestPermissions();
     OvertimeMonitor.instance.start();
-    UpdateService.instance.startBackgroundPolling();
+    DriveSyncService.instance.init();
     _refreshAll();
+    _checkAutoRestoreFromDrive();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
@@ -50,8 +54,73 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _ticker?.cancel();
     OvertimeMonitor.instance.stop();
-    UpdateService.instance.stopBackgroundPolling();
     super.dispose();
+  }
+
+  Future<void> _checkAutoRestoreFromDrive() async {
+    if (_checkedCloudRestore) return;
+    _checkedCloudRestore = true;
+    if (AuthService.instance.currentUser?.isGoogleAccount != true) return;
+
+    final localCount = await DatabaseService.instance.getInvoiceCount();
+    if (localCount > 0) return;
+
+    final backupInfo = await DriveSyncService.instance.findBackupOnDrive();
+    if (!mounted || backupInfo == null) return;
+
+    final timeStr = backupInfo.modifiedTime != null
+        ? formatDateTime(backupInfo.modifiedTime!)
+        : 'gần đây';
+
+    final shouldRestore = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.cloud_download_rounded),
+            SizedBox(width: 8),
+            Expanded(child: Text('Khôi phục dữ liệu Google Drive?')),
+          ],
+        ),
+        content: Text(
+          'Phát hiện bản sao lưu Karaoke Pro - DNT trên Google Drive của bạn '
+          '(cập nhật lúc $timeStr).\n\n'
+          'Bạn có muốn khôi phục toàn bộ phòng, nhân viên, đồ ăn và lịch sử hóa đơn về máy này ngay không?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Để sau'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.restore_rounded, size: 18),
+            label: const Text('Khôi phục ngay'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldRestore == true) {
+      try {
+        final stats = await DriveSyncService.instance.restoreFromDrive();
+        await _refreshAll();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Đã khôi phục ${stats['rooms']} phòng, ${stats['staff']} nhân viên, '
+              '${stats['items']} món và ${stats['invoices']} hóa đơn từ Google Drive!',
+            ),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi khôi phục từ Google Drive: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _refreshAll() async {
@@ -88,92 +157,63 @@ class _HomeScreenState extends State<HomeScreen> {
     return count;
   }
 
-  void _onTapVersionBadge(UpdateState st) {
-    if (!st.hasUpdate && st.status != UpdateStatus.checking) {
-      UpdateService.instance.checkForUpdates(silent: false);
-    }
-    UpdateDialog.show(context);
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
     final overtimeCount = _countOvertimeAlerts();
-    final titles = ['Phòng Karaoke', 'Nhân viên', 'Khai báo danh mục', 'Báo cáo & Hóa đơn'];
+    final titles = ['Phòng Karaoke', 'Nhân viên', 'Danh mục', 'Báo cáo'];
 
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(titles[_tabIndex], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            Text(titles[_tabIndex], style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             if (user != null)
               Text(
                 user.displayName,
-                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
               ),
           ],
         ),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: Color(0xFFE5E7EB)),
+        ),
         actions: [
-          ValueListenableBuilder<UpdateState>(
-            valueListenable: UpdateService.instance.state,
-            builder: (ctx, st, _) {
-              final isReady = st.status == UpdateStatus.readyToInstall;
-              final hasUpd = st.hasUpdate;
-              final label = isReady
-                  ? 'Cập nhật v${st.latestVersion}'
-                  : (st.status == UpdateStatus.downloading
-                      ? 'Tải ${(st.progress * 100).round()}%'
-                      : 'v$kAppVersion');
-              return Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: ActionChip(
-                  onPressed: () => _onTapVersionBadge(st),
-                  avatar: hasUpd
-                      ? Icon(
-                          isReady ? Icons.system_update_rounded : Icons.downloading_rounded,
-                          size: 16,
-                          color: Colors.white,
-                        )
-                      : null,
-                  label: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: hasUpd ? Colors.white : Theme.of(ctx).colorScheme.primary,
-                    ),
-                  ),
-                  backgroundColor: hasUpd
-                      ? Colors.green.shade700
-                      : Theme.of(ctx).colorScheme.primaryContainer.withAlpha(160),
-                  side: BorderSide.none,
-                  visualDensity: VisualDensity.compact,
-                ),
-              );
-            },
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ActionChip(
+              onPressed: () {
+                UpdateService.instance.checkForUpdates(silent: false);
+                UpdateDialog.show(context);
+              },
+              label: const Text(
+                'v$kAppVersion',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF4F46E5)),
+              ),
+              backgroundColor: const Color(0xFFEEF2FF),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+            ),
           ),
           if (overtimeCount > 0)
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: Chip(
-                avatar: Icon(Icons.warning_amber_rounded, size: 16, color: Theme.of(context).colorScheme.error),
+                avatar: const Icon(Icons.warning_amber_rounded, size: 15, color: Color(0xFFDC2626)),
                 label: Text(
                   '$overtimeCount',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFFDC2626)),
                 ),
-                backgroundColor: Theme.of(context).colorScheme.errorContainer,
+                backgroundColor: const Color(0xFFFEF2F2),
                 side: BorderSide.none,
                 visualDensity: VisualDensity.compact,
               ),
             ),
           IconButton(
             tooltip: 'Cài đặt',
-            icon: const Icon(Icons.settings_rounded),
+            icon: const Icon(Icons.settings_outlined),
             onPressed: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute(
@@ -211,34 +251,39 @@ class _HomeScreenState extends State<HomeScreen> {
           ReportsTab(refreshTick: _reportRefreshTick),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) {
-          setState(() => _tabIndex = idx);
-          _refreshAll();
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.meeting_room_outlined),
-            selectedIcon: Icon(Icons.meeting_room_rounded),
-            label: 'Phòng',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline_rounded),
-            selectedIcon: Icon(Icons.people_rounded),
-            label: 'Nhân viên',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2_rounded),
-            label: 'Danh mục',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart_rounded),
-            label: 'Báo cáo',
-          ),
-        ],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          onDestinationSelected: (idx) {
+            setState(() => _tabIndex = idx);
+            _refreshAll();
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.meeting_room_outlined),
+              selectedIcon: Icon(Icons.meeting_room_rounded, color: Color(0xFF4F46E5)),
+              label: 'Phòng',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.people_outline_rounded),
+              selectedIcon: Icon(Icons.people_rounded, color: Color(0xFF4F46E5)),
+              label: 'Nhân viên',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2_rounded, color: Color(0xFF4F46E5)),
+              label: 'Danh mục',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bar_chart_outlined),
+              selectedIcon: Icon(Icons.bar_chart_rounded, color: Color(0xFF4F46E5)),
+              label: 'Báo cáo',
+            ),
+          ],
+        ),
       ),
     );
   }

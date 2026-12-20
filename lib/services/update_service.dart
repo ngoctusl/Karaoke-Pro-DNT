@@ -6,7 +6,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app_version.dart';
 import 'native_bridge.dart';
-import 'settings_service.dart';
 
 enum UpdateStatus {
   idle,
@@ -25,6 +24,7 @@ class UpdateState {
   final String? apkFilePath;
   final double progress; // 0.0 - 1.0
   final String? errorMessage;
+  final bool isForcedLocked;
 
   const UpdateState({
     this.status = UpdateStatus.idle,
@@ -33,9 +33,11 @@ class UpdateState {
     this.apkFilePath,
     this.progress = 0,
     this.errorMessage,
+    this.isForcedLocked = false,
   });
 
   bool get hasUpdate =>
+      isForcedLocked ||
       status == UpdateStatus.available ||
       status == UpdateStatus.downloading ||
       status == UpdateStatus.readyToInstall;
@@ -47,6 +49,7 @@ class UpdateState {
     String? apkFilePath,
     double? progress,
     String? errorMessage,
+    bool? isForcedLocked,
   }) {
     return UpdateState(
       status: status ?? this.status,
@@ -55,6 +58,7 @@ class UpdateState {
       apkFilePath: apkFilePath ?? this.apkFilePath,
       progress: progress ?? this.progress,
       errorMessage: errorMessage,
+      isForcedLocked: isForcedLocked ?? this.isForcedLocked,
     );
   }
 }
@@ -63,19 +67,85 @@ class UpdateService {
   static final UpdateService instance = UpdateService._();
   UpdateService._();
 
+  static const String _prefForcedVer = 'forced_update_version';
+  static const String _prefForcedNotes = 'forced_update_notes';
+  static const String _prefForcedApk = 'forced_update_apk_path';
+  static const String _prefForcedUrl = 'forced_update_url';
+
   final ValueNotifier<UpdateState> state = ValueNotifier(const UpdateState());
   Timer? _pollTimer;
   String? _pendingDownloadUrl;
   String? _lastNotifiedVersion;
 
+  /// Loads any previously detected mandatory update from disk so the app stays
+  /// locked even if the user disables internet or restarts the app without installing.
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedVer = prefs.getString(_prefForcedVer);
+    if (savedVer == null || savedVer.isEmpty) return;
+
+    if (!_isNewer(savedVer)) {
+      // User has already upgraded to >= savedVer: clear lock!
+      await _clearForcedLock(prefs);
+      return;
+    }
+
+    final savedNotes = prefs.getString(_prefForcedNotes) ?? '';
+    final savedApk = prefs.getString(_prefForcedApk);
+    _pendingDownloadUrl = prefs.getString(_prefForcedUrl);
+
+    if (savedApk != null && savedApk.isNotEmpty) {
+      final f = File(savedApk);
+      if (await f.exists() && await f.length() > 100000) {
+        state.value = UpdateState(
+          status: UpdateStatus.readyToInstall,
+          latestVersion: savedVer,
+          releaseNotes: savedNotes,
+          apkFilePath: savedApk,
+          progress: 1.0,
+          isForcedLocked: true,
+        );
+        return;
+      }
+    }
+
+    // Update was detected previously, APK not yet downloaded (or deleted): stay locked!
+    state.value = UpdateState(
+      status: UpdateStatus.available,
+      latestVersion: savedVer,
+      releaseNotes: savedNotes,
+      isForcedLocked: true,
+    );
+  }
+
+  Future<void> _saveForcedLock({
+    required String version,
+    required String notes,
+    required String downloadUrl,
+    String? apkPath,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefForcedVer, version);
+    await prefs.setString(_prefForcedNotes, notes);
+    await prefs.setString(_prefForcedUrl, downloadUrl);
+    if (apkPath != null && apkPath.isNotEmpty) {
+      await prefs.setString(_prefForcedApk, apkPath);
+    }
+  }
+
+  Future<void> _clearForcedLock(SharedPreferences prefs) async {
+    await prefs.remove(_prefForcedVer);
+    await prefs.remove(_prefForcedNotes);
+    await prefs.remove(_prefForcedApk);
+    await prefs.remove(_prefForcedUrl);
+  }
+
   void startBackgroundPolling() {
     _pollTimer?.cancel();
-    // Initial check shortly after launch
-    Future<void>.delayed(const Duration(seconds: 4), () {
-      checkForUpdates(silent: true);
-    });
-    // Poll every 15 minutes with ETag caching
-    _pollTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+    // Immediate check on launch
+    checkForUpdates(silent: true);
+    // Poll every 5 minutes
+    _pollTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       checkForUpdates(silent: true);
     });
   }
@@ -122,57 +192,39 @@ class UpdateService {
 
   Future<void> checkForUpdates({bool silent = false}) async {
     if (state.value.status == UpdateStatus.downloading) return;
+    final wasLocked = state.value.isForcedLocked;
+
     if (!silent) {
       state.value = state.value.copyWith(status: UpdateStatus.checking, errorMessage: null);
     }
 
-    final settings = SettingsService.instance.current;
-    final repo = settings.updateRepo.trim().isEmpty ? kDefaultGitHubRepo : settings.updateRepo.trim();
-    final prefs = await SharedPreferences.getInstance();
-    final etagKey = 'update_etag_$repo';
-    final cachedEtag = silent ? prefs.getString(etagKey) : null;
-
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
-      final uri = Uri.parse('https://api.github.com/repos/$repo/releases/latest');
+      final uri = Uri.parse('https://api.github.com/repos/$kDefaultGitHubRepo/releases/latest');
       final req = await client.getUrl(uri);
       req.headers.set('Accept', 'application/vnd.github+json');
       req.headers.set('User-Agent', 'KaraokeProDNT/$kAppVersion');
-      if (cachedEtag != null && cachedEtag.isNotEmpty) {
-        req.headers.set('If-None-Match', cachedEtag);
-      }
 
       final resp = await req.close();
-      if (resp.statusCode == 304) {
-        if (!silent && !state.value.hasUpdate) {
-          state.value = const UpdateState(status: UpdateStatus.upToDate);
-        }
-        return;
-      }
-
       if (resp.statusCode == 404) {
-        if (!silent) {
+        if (!silent && !wasLocked) {
           state.value = const UpdateState(
             status: UpdateStatus.upToDate,
-            errorMessage: 'Chưa có bản phát hành nào trên máy chủ.',
+            errorMessage: 'Bạn đang dùng phiên bản mới nhất.',
           );
         }
         return;
       }
 
       if (resp.statusCode != 200) {
-        if (!silent) {
-          state.value = UpdateState(
-            status: UpdateStatus.error,
-            errorMessage: 'Không kiểm tra được bản cập nhật (mã ${resp.statusCode}).',
+        if (!silent || wasLocked) {
+          state.value = state.value.copyWith(
+            status: wasLocked ? UpdateStatus.available : UpdateStatus.error,
+            errorMessage: 'Không kiểm tra được máy chủ (mã ${resp.statusCode}). Vui lòng kiểm tra mạng.',
+            isForcedLocked: wasLocked,
           );
         }
         return;
-      }
-
-      final newEtag = resp.headers.value('etag');
-      if (newEtag != null && newEtag.isNotEmpty) {
-        await prefs.setString(etagKey, newEtag);
       }
 
       final bodyText = await utf8.decodeStream(resp);
@@ -192,22 +244,37 @@ class UpdateService {
       }
 
       if (tagName.isEmpty || !_isNewer(tagName) || apkUrl == null || apkUrl.isEmpty) {
-        state.value = const UpdateState(status: UpdateStatus.upToDate);
+        if (!wasLocked) {
+          state.value = const UpdateState(status: UpdateStatus.upToDate);
+        }
         return;
       }
 
       _pendingDownloadUrl = apkUrl;
       final cleanVer = tagName.startsWith('v') ? tagName.substring(1) : tagName;
 
-      // Check if already downloaded locally
+      // Immediately persist mandatory lock so offline bypass is impossible!
+      await _saveForcedLock(
+        version: cleanVer,
+        notes: notes,
+        downloadUrl: apkUrl,
+      );
+
       final existingFile = await _targetApkFile(cleanVer);
       if (await existingFile.exists() && await existingFile.length() > 100000) {
+        await _saveForcedLock(
+          version: cleanVer,
+          notes: notes,
+          downloadUrl: apkUrl,
+          apkPath: existingFile.path,
+        );
         state.value = UpdateState(
           status: UpdateStatus.readyToInstall,
           latestVersion: cleanVer,
           releaseNotes: notes,
           apkFilePath: existingFile.path,
           progress: 1.0,
+          isForcedLocked: true,
         );
         return;
       }
@@ -216,23 +283,27 @@ class UpdateService {
         status: UpdateStatus.available,
         latestVersion: cleanVer,
         releaseNotes: notes,
+        isForcedLocked: true,
       );
 
-      if (settings.autoDownloadUpdate) {
-        await downloadLatestApk();
-      } else if (_lastNotifiedVersion != cleanVer) {
-        _lastNotifiedVersion = cleanVer;
-        await NativeBridge.showOvertimeNotification(
-          id: 9001,
-          title: 'Đã có bản cập nhật mới v$cleanVer',
-          body: 'Mở Karaoke Pro - DNT và chạm vào phiên bản để tải và cài đặt.',
-        );
-      }
+      // Always auto-download immediately!
+      await downloadLatestApk();
     } catch (_) {
-      if (!silent) {
+      if (wasLocked) {
+        // Keep locked when offline! If APK is already downloaded, keep readyToInstall; else show offline message.
+        final apk = state.value.apkFilePath;
+        final hasLocalApk = apk != null && apk.isNotEmpty && await File(apk).exists();
+        state.value = state.value.copyWith(
+          status: hasLocalApk ? UpdateStatus.readyToInstall : UpdateStatus.error,
+          errorMessage: hasLocalApk
+              ? null
+              : 'Mất kết nối mạng. Vui lòng bật Wi-Fi hoặc 4G/5G để tải bản cập nhật bắt buộc.',
+          isForcedLocked: true,
+        );
+      } else if (!silent) {
         state.value = const UpdateState(
           status: UpdateStatus.error,
-          errorMessage: 'Không thể kết nối máy chủ cập nhật. Vui lòng kiểm tra mạng.',
+          errorMessage: 'Không thể kết nối mạng để kiểm tra cập nhật.',
         );
       }
     } finally {
@@ -253,12 +324,16 @@ class UpdateService {
   Future<void> downloadLatestApk() async {
     final url = _pendingDownloadUrl;
     final ver = state.value.latestVersion;
-    if (url == null || ver == null) return;
+    if (url == null || ver == null) {
+      await checkForUpdates(silent: false);
+      return;
+    }
 
     state.value = state.value.copyWith(
       status: UpdateStatus.downloading,
       progress: 0.0,
       errorMessage: null,
+      isForcedLocked: true,
     );
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
@@ -269,7 +344,8 @@ class UpdateService {
       if (resp.statusCode != 200) {
         state.value = state.value.copyWith(
           status: UpdateStatus.error,
-          errorMessage: 'Tải bản cập nhật thất bại (mã ${resp.statusCode}).',
+          errorMessage: 'Tải bản cập nhật thất bại (mã ${resp.statusCode}). Vui lòng thử lại.',
+          isForcedLocked: true,
         );
         return;
       }
@@ -286,30 +362,41 @@ class UpdateService {
           state.value = state.value.copyWith(
             status: UpdateStatus.downloading,
             progress: (received / totalBytes).clamp(0.0, 1.0),
+            isForcedLocked: true,
           );
         }
       }
       await sink.flush();
       await sink.close();
 
+      await _saveForcedLock(
+        version: ver,
+        notes: state.value.releaseNotes ?? '',
+        downloadUrl: url,
+        apkPath: file.path,
+      );
+
       state.value = state.value.copyWith(
         status: UpdateStatus.readyToInstall,
         apkFilePath: file.path,
         progress: 1.0,
+        errorMessage: null,
+        isForcedLocked: true,
       );
 
       if (_lastNotifiedVersion != ver) {
         _lastNotifiedVersion = ver;
         await NativeBridge.showOvertimeNotification(
           id: 9002,
-          title: 'Bản cập nhật v$ver đã sẵn sàng!',
-          body: 'Chạm vào nút Cập nhật trong ứng dụng để cài đặt ngay mà không mất dữ liệu.',
+          title: 'Bắt buộc cập nhật Karaoke Pro v$ver',
+          body: 'Bản mới đã tải xong. Hãy cài đặt ngay để tiếp tục sử dụng ứng dụng.',
         );
       }
     } catch (_) {
       state.value = state.value.copyWith(
         status: UpdateStatus.error,
-        errorMessage: 'Lỗi tải bản cập nhật. Vui lòng thử lại sau.',
+        errorMessage: 'Không thể tải bản cập nhật (mất kết nối mạng). Hãy bật mạng và bấm Thử lại.',
+        isForcedLocked: true,
       );
     } finally {
       client.close(force: true);
