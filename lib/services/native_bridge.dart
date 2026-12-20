@@ -3,8 +3,19 @@ import 'package:flutter/services.dart';
 class PairedBluetoothDevice {
   final String name;
   final String address;
+  final int majorClass;
 
-  const PairedBluetoothDevice({required this.name, required this.address});
+  const PairedBluetoothDevice({
+    required this.name,
+    required this.address,
+    this.majorClass = 0,
+  });
+
+  /// Android BluetoothClass.Device.Major.IMAGING (0x0600 = 1536)
+  bool get isImagingDevice => majorClass == 1536;
+
+  /// Android BluetoothClass.Device.Major.AUDIO_VIDEO (0x0400 = 1024)
+  bool get isAudioDevice => majorClass == 1024;
 }
 
 class NativeBridge {
@@ -30,6 +41,7 @@ class NativeBridge {
       return PairedBluetoothDevice(
         name: (map['name'] ?? 'Thiết bị Bluetooth').toString(),
         address: (map['address'] ?? '').toString(),
+        majorClass: (map['majorClass'] as num?)?.toInt() ?? 0,
       );
     }).where((d) => d.address.isNotEmpty).toList();
   }

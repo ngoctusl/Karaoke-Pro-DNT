@@ -17,6 +17,7 @@ import '../services/vip_service.dart';
 import '../utils/formatters.dart';
 import '../widgets/update_dialog.dart';
 import 'admin_vip_screen.dart';
+import 'receipt_template_screen.dart';
 import 'vip_upgrade_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -177,14 +178,183 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  static bool _looksLikePrinter(String name) {
-    final n = name.toLowerCase();
+  static bool _looksLikePrinter(PairedBluetoothDevice d) {
+    if (d.isImagingDevice) return true;
+    if (d.isAudioDevice) return false;
+    final n = d.name.toLowerCase();
     const keywords = [
-      'pos', 'xp-', 'xprinter', 'rpp', 'pt-', 'mtp', 'printer',
-      'thermal', 'hprt', 'sunmi', 'bixolon', 'epson', 'k58', 'k80',
-      '58', '80', 'gprinter', 'zywell', 'rongta', 'sewoo', 'star',
+      'pos-', 'pos58', 'pos80', 'xp-', 'xprinter', 'rpp', 'pt-', 'mtp-',
+      'printer', 'thermal', 'hprt', 'sunmi', 'bixolon', 'epson', 'k58', 'k80',
+      'gprinter', 'gp-', 'zywell', 'rongta', 'sewoo', 'zjiang', 'zj-',
     ];
     return keywords.any((k) => n.contains(k));
+  }
+
+  Future<void> _scanLanPrinters() async {
+    if (!VipService.instance.state.value.isVip) {
+      await VipUpgradeScreen.show(
+        context,
+        reason: 'Tính năng quét và kết nối máy in nhiệt Wi-Fi / LAN yêu cầu gói VIP.',
+      );
+      return;
+    }
+
+    final port = int.tryParse(_lanPortCtrl.text.trim()) ?? 9100;
+    double progress = 0;
+    bool scanning = true;
+    String? scanError;
+    final foundIps = <String>[];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) {
+        bool started = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheet) {
+            Future<void> runScan() async {
+              setSheet(() {
+                scanning = true;
+                progress = 0;
+                scanError = null;
+                foundIps.clear();
+              });
+              try {
+                await PrinterService.instance.scanLanPrinters(
+                  port: port,
+                  onProgress: (p) {
+                    if (ctx.mounted) setSheet(() => progress = p);
+                  },
+                  onFound: (ip) {
+                    if (ctx.mounted && !foundIps.contains(ip)) {
+                      setSheet(() => foundIps.add(ip));
+                    }
+                  },
+                );
+              } catch (e) {
+                if (ctx.mounted) {
+                  setSheet(() => scanError = e.toString().replaceFirst('Exception: ', ''));
+                }
+              } finally {
+                if (ctx.mounted) setSheet(() => scanning = false);
+              }
+            }
+
+            if (!started) {
+              started = true;
+              Future<void>.microtask(runScan);
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.wifi_find_rounded, color: Color(0xFF4F46E5)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Dò máy in Wi-Fi / LAN (cổng $port)',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Quét lại',
+                          onPressed: scanning ? null : runScan,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ],
+                    ),
+                    if (scanning) ...[
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(value: progress > 0 ? progress : null),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Đang quét mạng Wi-Fi hiện tại (${(progress * 100).round()}%)...',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                      ),
+                    ],
+                    if (scanError != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Text(scanError!, style: const TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C))),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    if (!scanning && scanError == null && foundIps.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF9FAFB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                        ),
+                        child: Text(
+                          'Không tìm thấy máy in nào đang mở cổng $port trên mạng Wi-Fi này.
+Hãy kiểm tra máy in đã bật nguồn, cắm dây LAN/kết nối cùng Wi-Fi với điện thoại chưa.',
+                          style: const TextStyle(fontSize: 12.5, color: Color(0xFF4B5563), height: 1.4),
+                        ),
+                      )
+                    else if (foundIps.isNotEmpty)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 280),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: foundIps.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF3F4F6)),
+                          itemBuilder: (_, i) {
+                            final ip = foundIps[i];
+                            final isCurrent = ip == _lanIpCtrl.text.trim();
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                              leading: CircleAvatar(
+                                backgroundColor: isCurrent ? const Color(0xFFDCFCE7) : const Color(0xFFEEF2FF),
+                                child: Icon(
+                                  isCurrent ? Icons.check_rounded : Icons.print_rounded,
+                                  color: isCurrent ? const Color(0xFF15803D) : const Color(0xFF4F46E5),
+                                ),
+                              ),
+                              title: Text(ip, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text('Máy in LAN/Wi-Fi • Cổng $port', style: const TextStyle(fontSize: 12)),
+                              trailing: isCurrent
+                                  ? const Text('Đang dùng', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF15803D)))
+                                  : const Icon(Icons.chevron_right_rounded),
+                              onTap: () {
+                                setState(() {
+                                  _lanIpCtrl.text = ip;
+                                  _s = _s.copyWith(printerLanIp: ip, printerLanPort: port);
+                                });
+                                Navigator.of(ctx).pop();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Đã chọn máy in Wi-Fi: $ip:$port')),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _pickBluetoothPrinter() async {
@@ -204,8 +374,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final aCurrent = a.address == _s.printerBluetoothAddress ? 0 : 1;
           final bCurrent = b.address == _s.printerBluetoothAddress ? 0 : 1;
           if (aCurrent != bCurrent) return aCurrent.compareTo(bCurrent);
-          final aPrn = _looksLikePrinter(a.name) ? 0 : 1;
-          final bPrn = _looksLikePrinter(b.name) ? 0 : 1;
+          final aPrn = _looksLikePrinter(a) ? 0 : 1;
+          final bPrn = _looksLikePrinter(b) ? 0 : 1;
           if (aPrn != bPrn) return aPrn.compareTo(bPrn);
           return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         });
@@ -319,7 +489,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       itemBuilder: (_, i) {
                         final d = devices![i];
                         final isSelected = d.address == _s.printerBluetoothAddress;
-                        final isLikely = _looksLikePrinter(d.name);
+                        final isLikely = _looksLikePrinter(d);
                         return ListTile(
                           leading: CircleAvatar(
                             backgroundColor: isSelected
@@ -778,7 +948,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        onPressed: _scanLanPrinters,
+                        icon: const Icon(Icons.wifi_find_rounded, size: 18),
+                        label: Text(
+                          VipService.instance.state.value.isVip
+                              ? 'Quét tìm máy in Wi-Fi / LAN'
+                              : 'Quét tìm máy in Wi-Fi / LAN (VIP)',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     const Text(
                       'Cổng mặc định thường là 9100 (Xprinter / Epson / HPRT). Điện thoại và máy in cần chung Wi-Fi.',
                       style: TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
@@ -836,6 +1019,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: (v) => setState(() => _s = _s.copyWith(autoPromptPrintAfterCheckout: v)),
               ),
               const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: () async {
+                    final draft = _collectForm();
+                    final updated = await ReceiptTemplateScreen.show(context, draft);
+                    if (updated != null && mounted) {
+                      setState(() {
+                        _s = updated;
+                        _shopNameCtrl.text = updated.shopName;
+                        _shopAddrCtrl.text = updated.shopAddress;
+                        _shopPhoneCtrl.text = updated.shopPhone;
+                        _headerCtrl.text = updated.receiptHeader;
+                        _footerCtrl.text = updated.receiptFooter;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                  label: const Text('Tùy chỉnh mẫu hóa đơn nâng cao & Xem trước'),
+                ),
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(

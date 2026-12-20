@@ -16,6 +16,17 @@ class PrinterService {
     return asciiOnly ? removeVietnameseDiacritics(text) : text;
   }
 
+  (String, String) _dividers(AppSettings settings, int cols) {
+    switch (settings.receiptDividerStyle) {
+      case 'star':
+        return ('.' * cols, '*' * cols);
+      case 'underscore':
+        return ('_' * cols, '=' * cols);
+      default:
+        return ('-' * cols, '=' * cols);
+    }
+  }
+
   String _padTwoCols(String left, String right, int width) {
     final l = left.trim();
     final r = right.trim();
@@ -29,28 +40,43 @@ class PrinterService {
     return '$truncatedLeft${' ' * pad}$r';
   }
 
+  String _centerText(String text, int width) {
+    final t = text.trim();
+    if (t.length >= width) return t;
+    final leftPad = ((width - t.length) / 2).floor();
+    return '${' ' * leftPad}$t';
+  }
+
   /// Plain-text preview / shareable bill (keeps Vietnamese accents for screen & Zalo sharing)
   String buildReceiptPlainText(InvoiceRecord inv, AppSettings settings, {bool asciiOnly = false}) {
     final cols = _colsForPaper(settings.paperWidthMm);
-    final sep = '-' * cols;
-    final dblSep = '=' * cols;
+    final (sep, dblSep) = _dividers(settings, cols);
     final buf = StringBuffer();
 
     String s(String v) => _sanitize(v, asciiOnly);
 
-    buf.writeln(s(settings.shopName.toUpperCase()));
-    if (settings.shopAddress.trim().isNotEmpty) {
-      buf.writeln(s(settings.shopAddress));
+    buf.writeln(_centerText(s(settings.shopName.toUpperCase()), cols));
+    if (settings.receiptSubtitle.trim().isNotEmpty) {
+      buf.writeln(_centerText(s(settings.receiptSubtitle), cols));
     }
-    if (settings.shopPhone.trim().isNotEmpty) {
-      buf.writeln(s('ĐT: ${settings.shopPhone}'));
+    if (settings.receiptShowAddressPhone) {
+      if (settings.shopAddress.trim().isNotEmpty) {
+        buf.writeln(_centerText(s(settings.shopAddress), cols));
+      }
+      if (settings.shopPhone.trim().isNotEmpty) {
+        buf.writeln(_centerText(s('ĐT: ${settings.shopPhone}'), cols));
+      }
     }
     buf.writeln(dblSep);
-    buf.writeln(s(settings.receiptHeader.toUpperCase()));
-    buf.writeln(s('Mã HĐ: ${inv.invoiceCode}'));
+    buf.writeln(_centerText(s(settings.receiptHeader.toUpperCase()), cols));
+    if (settings.receiptShowInvoiceCode) {
+      buf.writeln(s('Mã HĐ: ${inv.invoiceCode}'));
+    }
     buf.writeln(s('Phòng: ${inv.roomName}'));
-    buf.writeln(s('Giờ vào: ${formatDateTime(inv.startTime)}'));
-    buf.writeln(s('Giờ ra : ${formatDateTime(inv.endTime)}'));
+    if (settings.receiptShowCheckInOut) {
+      buf.writeln(s('Giờ vào: ${formatDateTime(inv.startTime)}'));
+      buf.writeln(s('Giờ ra : ${formatDateTime(inv.endTime)}'));
+    }
     buf.writeln(s('Thời lượng: ${formatMinutesVi(inv.durationMinutes)}'));
     buf.writeln(sep);
 
@@ -99,12 +125,14 @@ class PrinterService {
     }
 
     buf.writeln(dblSep);
-    buf.writeln(_padTwoCols(s('Tiền phòng:'), s(formatVnd(inv.roomTotal)), cols));
-    if (inv.staffTotal > 0) {
-      buf.writeln(_padTwoCols(s('Tiền nhân viên:'), s(formatVnd(inv.staffTotal)), cols));
-    }
-    if (inv.itemsTotal > 0) {
-      buf.writeln(_padTwoCols(s('Tiền đồ ăn/uống:'), s(formatVnd(inv.itemsTotal)), cols));
+    if (settings.receiptShowSubtotalBreakdown) {
+      buf.writeln(_padTwoCols(s('Tiền phòng:'), s(formatVnd(inv.roomTotal)), cols));
+      if (inv.staffTotal > 0) {
+        buf.writeln(_padTwoCols(s('Tiền nhân viên:'), s(formatVnd(inv.staffTotal)), cols));
+      }
+      if (inv.itemsTotal > 0) {
+        buf.writeln(_padTwoCols(s('Tiền đồ ăn/uống:'), s(formatVnd(inv.itemsTotal)), cols));
+      }
     }
     if (inv.discount > 0) {
       buf.writeln(_padTwoCols(s('Giảm giá:'), s('-${formatVnd(inv.discount)}'), cols));
@@ -112,14 +140,29 @@ class PrinterService {
     if (inv.surcharge > 0) {
       buf.writeln(_padTwoCols(s('Phụ thu:'), s('+${formatVnd(inv.surcharge)}'), cols));
     }
-    buf.writeln(sep);
+    if (settings.receiptShowSubtotalBreakdown || inv.discount > 0 || inv.surcharge > 0) {
+      buf.writeln(sep);
+    }
     buf.writeln(_padTwoCols(s('TỔNG CỘNG:'), s(formatVnd(inv.grandTotal)), cols));
     buf.writeln(dblSep);
     if (inv.note.trim().isNotEmpty) {
       buf.writeln(s('Ghi chú: ${inv.note}'));
     }
+    if (settings.receiptShowExtraInfo) {
+      if (settings.receiptWifiInfo.trim().isNotEmpty) {
+        buf.writeln(_centerText(s(settings.receiptWifiInfo), cols));
+      }
+      if (settings.receiptBankInfo.trim().isNotEmpty) {
+        buf.writeln(_centerText(s(settings.receiptBankInfo), cols));
+      }
+    }
+    if (settings.receiptShowSignatureLine) {
+      buf.writeln('');
+      buf.writeln(_padTwoCols(s('Khách hàng'), s('Thu ngân'), cols));
+      buf.writeln('');
+    }
     if (settings.receiptFooter.trim().isNotEmpty) {
-      buf.writeln(s(settings.receiptFooter));
+      buf.writeln(_centerText(s(settings.receiptFooter), cols));
     }
     return buf.toString();
   }
@@ -127,8 +170,7 @@ class PrinterService {
   /// Generates ESC/POS raw command bytes for 58mm/80mm thermal printers.
   Uint8List buildEscPosInvoiceBytes(InvoiceRecord inv, AppSettings settings) {
     final cols = _colsForPaper(settings.paperWidthMm);
-    final sep = '-' * cols;
-    final dblSep = '=' * cols;
+    final (sep, dblSep) = _dividers(settings, cols);
     final out = BytesBuilder();
 
     void raw(List<int> b) => out.add(b);
@@ -139,19 +181,24 @@ class PrinterService {
 
     // Initialize printer
     raw([0x1B, 0x40]);
-    // Align center + bold + double height/width for shop name
+    // Align center + bold + optional double size for shop name
     raw([0x1B, 0x61, 0x01]);
     raw([0x1B, 0x45, 0x01]);
-    raw([0x1D, 0x21, 0x11]);
+    raw([0x1D, 0x21, settings.receiptShopNameLarge ? 0x11 : 0x01]);
     line(settings.shopName.toUpperCase());
     raw([0x1D, 0x21, 0x00]);
     raw([0x1B, 0x45, 0x00]);
 
-    if (settings.shopAddress.trim().isNotEmpty) {
-      line(settings.shopAddress);
+    if (settings.receiptSubtitle.trim().isNotEmpty) {
+      line(settings.receiptSubtitle);
     }
-    if (settings.shopPhone.trim().isNotEmpty) {
-      line('DT: ${settings.shopPhone}');
+    if (settings.receiptShowAddressPhone) {
+      if (settings.shopAddress.trim().isNotEmpty) {
+        line(settings.shopAddress);
+      }
+      if (settings.shopPhone.trim().isNotEmpty) {
+        line('DT: ${settings.shopPhone}');
+      }
     }
     line(dblSep);
 
@@ -161,10 +208,14 @@ class PrinterService {
 
     // Align left for body
     raw([0x1B, 0x61, 0x00]);
-    line('Ma HD : ${inv.invoiceCode}');
+    if (settings.receiptShowInvoiceCode) {
+      line('Ma HD : ${inv.invoiceCode}');
+    }
     line('Phong : ${inv.roomName}');
-    line('Vao   : ${formatDateTime(inv.startTime)}');
-    line('Ra    : ${formatDateTime(inv.endTime)}');
+    if (settings.receiptShowCheckInOut) {
+      line('Vao   : ${formatDateTime(inv.startTime)}');
+      line('Ra    : ${formatDateTime(inv.endTime)}');
+    }
     line('Gio   : ${formatMinutesVi(inv.durationMinutes)}');
     line(sep);
 
@@ -216,12 +267,14 @@ class PrinterService {
     }
 
     line(dblSep);
-    line(_padTwoCols('Tien phong:', _sanitize(formatVnd(inv.roomTotal), settings.printAsciiOnly), cols));
-    if (inv.staffTotal > 0) {
-      line(_padTwoCols('Tien nhan vien:', _sanitize(formatVnd(inv.staffTotal), settings.printAsciiOnly), cols));
-    }
-    if (inv.itemsTotal > 0) {
-      line(_padTwoCols('Tien do an/uong:', _sanitize(formatVnd(inv.itemsTotal), settings.printAsciiOnly), cols));
+    if (settings.receiptShowSubtotalBreakdown) {
+      line(_padTwoCols('Tien phong:', _sanitize(formatVnd(inv.roomTotal), settings.printAsciiOnly), cols));
+      if (inv.staffTotal > 0) {
+        line(_padTwoCols('Tien nhan vien:', _sanitize(formatVnd(inv.staffTotal), settings.printAsciiOnly), cols));
+      }
+      if (inv.itemsTotal > 0) {
+        line(_padTwoCols('Tien do an/uong:', _sanitize(formatVnd(inv.itemsTotal), settings.printAsciiOnly), cols));
+      }
     }
     if (inv.discount > 0) {
       line(_padTwoCols('Giam gia:', _sanitize('-${formatVnd(inv.discount)}', settings.printAsciiOnly), cols));
@@ -229,11 +282,15 @@ class PrinterService {
     if (inv.surcharge > 0) {
       line(_padTwoCols('Phu thu:', _sanitize('+${formatVnd(inv.surcharge)}', settings.printAsciiOnly), cols));
     }
-    line(sep);
+    if (settings.receiptShowSubtotalBreakdown || inv.discount > 0 || inv.surcharge > 0) {
+      line(sep);
+    }
 
-    // Bold + Double height total
+    // Bold + optional Double height total
     raw([0x1B, 0x45, 0x01]);
-    raw([0x1D, 0x21, 0x01]);
+    if (settings.receiptTotalLarge) {
+      raw([0x1D, 0x21, 0x01]);
+    }
     line(_padTwoCols('TONG CONG:', _sanitize(formatVnd(inv.grandTotal), settings.printAsciiOnly), cols));
     raw([0x1D, 0x21, 0x00]);
     raw([0x1B, 0x45, 0x00]);
@@ -244,37 +301,55 @@ class PrinterService {
     }
 
     raw([0x1B, 0x61, 0x01]);
+    if (settings.receiptShowExtraInfo) {
+      if (settings.receiptWifiInfo.trim().isNotEmpty) {
+        line(settings.receiptWifiInfo);
+      }
+      if (settings.receiptBankInfo.trim().isNotEmpty) {
+        line(settings.receiptBankInfo);
+      }
+    }
+    if (settings.receiptShowSignatureLine) {
+      raw([0x1B, 0x61, 0x00]);
+      line('');
+      line(_padTwoCols('Khach hang', 'Thu ngan', cols));
+      line('');
+      line('');
+      raw([0x1B, 0x61, 0x01]);
+    }
     if (settings.receiptFooter.trim().isNotEmpty) {
       line(settings.receiptFooter);
     }
-    line('');
-    line('');
-    line('');
-    // Partial cut
-    raw([0x1D, 0x56, 0x42, 0x00]);
+    final feeds = settings.receiptFeedLines.clamp(1, 8);
+    for (int i = 0; i < feeds; i++) {
+      line('');
+    }
+    if (settings.receiptAutoCut) {
+      raw([0x1D, 0x56, 0x42, 0x00]);
+    }
 
     return out.toBytes();
   }
 
-  Uint8List buildTestPrintBytes(AppSettings settings) {
+  InvoiceRecord buildSampleInvoice() {
     final now = DateTime.now();
-    final sample = InvoiceRecord(
-      invoiceCode: 'TEST-${now.hour}${now.minute}',
+    return InvoiceRecord(
+      invoiceCode: 'HD-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}',
       sessionId: 0,
       roomId: 1,
-      roomName: 'Phòng VIP 1 (In thử)',
-      roomHourlyRate: 250000,
+      roomName: 'Phòng 1',
+      roomHourlyRate: 200000,
       startTime: now.subtract(const Duration(hours: 1, minutes: 30)),
       endTime: now,
       durationMinutes: 90,
-      roomTotal: 375000,
+      roomTotal: 300000,
       staffTotal: 200000,
       itemsTotal: 180000,
-      grandTotal: 755000,
+      grandTotal: 680000,
       staffItems: [
         InvoiceStaffSnapshot(
           staffId: 1,
-          staffName: 'Lan Anh',
+          staffName: 'Nhân viên 1',
           hourlyRate: 200000,
           startTime: now.subtract(const Duration(hours: 1)),
           endTime: now,
@@ -292,11 +367,14 @@ class PrinterService {
           total: 180000,
         ),
       ],
-      createdByEmail: 'test@karaoke-dnt.vn',
+      createdByEmail: 'preview@karaoke-dnt.vn',
       createdAt: now,
-      note: 'Kiểm tra kết nối máy in nhiệt',
+      note: 'Mẫu xem trước hóa đơn',
     );
-    return buildEscPosInvoiceBytes(sample, settings);
+  }
+
+  Uint8List buildTestPrintBytes(AppSettings settings) {
+    return buildEscPosInvoiceBytes(buildSampleInvoice(), settings);
   }
 
   Future<void> printBytes(Uint8List bytes, AppSettings settings) async {
@@ -331,11 +409,89 @@ class PrinterService {
       throw Exception('Tính năng in hóa đơn máy in nhiệt yêu cầu gói VIP.');
     }
     final bytes = buildEscPosInvoiceBytes(invoice, settings);
-    await printBytes(bytes, settings);
+    final copies = settings.receiptCopies.clamp(1, 3);
+    for (int c = 0; c < copies; c++) {
+      await printBytes(bytes, settings);
+      if (c + 1 < copies) {
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+      }
+    }
   }
 
   Future<void> printTest(AppSettings settings) async {
     final bytes = buildTestPrintBytes(settings);
     await printBytes(bytes, settings);
+  }
+
+  /// Scans the current Wi-Fi / LAN /24 subnet for ESC/POS thermal printers listening on [port] (default 9100).
+  Future<List<String>> scanLanPrinters({
+    int port = 9100,
+    void Function(double progress)? onProgress,
+    void Function(String ip)? onFound,
+  }) async {
+    final subnets = <String>{};
+    try {
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address;
+          if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')) {
+            final parts = ip.split('.');
+            if (parts.length == 4) {
+              subnets.add('${parts[0]}.${parts[1]}.${parts[2]}');
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (subnets.isEmpty) {
+      throw Exception('Không tìm thấy mạng Wi-Fi / LAN nội bộ. Vui lòng bật Wi-Fi và kết nối cùng mạng với máy in.');
+    }
+
+    final targets = <String>[];
+    for (final sub in subnets.take(2)) {
+      for (int i = 1; i <= 254; i++) {
+        targets.add('$sub.$i');
+      }
+    }
+
+    final found = <String>[];
+    const batchSize = 32;
+    int scanned = 0;
+
+    for (int start = 0; start < targets.length; start += batchSize) {
+      final end = (start + batchSize) > targets.length ? targets.length : (start + batchSize);
+      final batch = targets.sublist(start, end);
+      await Future.wait(batch.map((ip) async {
+        Socket? s;
+        try {
+          s = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 350));
+          found.add(ip);
+          onFound?.call(ip);
+        } catch (_) {
+          // Host unreachable or port closed
+        } finally {
+          try {
+            s?.destroy();
+          } catch (_) {}
+        }
+      }));
+      scanned = end;
+      onProgress?.call(scanned / targets.length);
+    }
+
+    found.sort((a, b) {
+      final ap = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+      final bp = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+      for (int i = 0; i < 4 && i < ap.length && i < bp.length; i++) {
+        if (ap[i] != bp[i]) return ap[i].compareTo(bp[i]);
+      }
+      return a.compareTo(b);
+    });
+    return found;
   }
 }

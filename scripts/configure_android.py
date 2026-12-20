@@ -413,7 +413,8 @@ class MainActivity : FlutterActivity() {
             val devices = adapter.bondedDevices?.map { device ->
                 mapOf(
                     "name" to (device.name ?: "Thiết bị không tên"),
-                    "address" to (device.address ?: "")
+                    "address" to (device.address ?: ""),
+                    "majorClass" to (device.bluetoothClass?.majorDeviceClass ?: 0)
                 )
             } ?: emptyList()
             result.success(devices)

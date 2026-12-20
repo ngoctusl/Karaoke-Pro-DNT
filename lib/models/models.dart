@@ -519,6 +519,21 @@ class AppSettings {
   final String shopPhone;
   final String receiptHeader;
   final String receiptFooter;
+  final String receiptSubtitle;
+  final String receiptWifiInfo;
+  final String receiptBankInfo;
+  final bool receiptShowAddressPhone;
+  final bool receiptShowInvoiceCode;
+  final bool receiptShowCheckInOut;
+  final bool receiptShowSubtotalBreakdown;
+  final bool receiptShowExtraInfo;
+  final bool receiptShowSignatureLine;
+  final bool receiptShopNameLarge;
+  final bool receiptTotalLarge;
+  final String receiptDividerStyle; // 'dash' | 'star' | 'underscore'
+  final int receiptFeedLines;
+  final bool receiptAutoCut;
+  final int receiptCopies;
   final int paperWidthMm; // 58 or 80
   final String printerType; // 'bluetooth' | 'lan'
   final String printerBluetoothName;
@@ -544,6 +559,21 @@ class AppSettings {
     this.shopPhone = '09xx.xxx.xxx',
     this.receiptHeader = 'HÓA ĐƠN THANH TOÁN',
     this.receiptFooter = 'Cảm ơn quý khách & Hẹn gặp lại!',
+    this.receiptSubtitle = '',
+    this.receiptWifiInfo = '',
+    this.receiptBankInfo = '',
+    this.receiptShowAddressPhone = true,
+    this.receiptShowInvoiceCode = true,
+    this.receiptShowCheckInOut = true,
+    this.receiptShowSubtotalBreakdown = true,
+    this.receiptShowExtraInfo = true,
+    this.receiptShowSignatureLine = false,
+    this.receiptShopNameLarge = true,
+    this.receiptTotalLarge = true,
+    this.receiptDividerStyle = 'dash',
+    this.receiptFeedLines = 3,
+    this.receiptAutoCut = true,
+    this.receiptCopies = 1,
     this.paperWidthMm = 58,
     this.printerType = 'bluetooth',
     this.printerBluetoothName = '',
@@ -570,6 +600,21 @@ class AppSettings {
     String? shopPhone,
     String? receiptHeader,
     String? receiptFooter,
+    String? receiptSubtitle,
+    String? receiptWifiInfo,
+    String? receiptBankInfo,
+    bool? receiptShowAddressPhone,
+    bool? receiptShowInvoiceCode,
+    bool? receiptShowCheckInOut,
+    bool? receiptShowSubtotalBreakdown,
+    bool? receiptShowExtraInfo,
+    bool? receiptShowSignatureLine,
+    bool? receiptShopNameLarge,
+    bool? receiptTotalLarge,
+    String? receiptDividerStyle,
+    int? receiptFeedLines,
+    bool? receiptAutoCut,
+    int? receiptCopies,
     int? paperWidthMm,
     String? printerType,
     String? printerBluetoothName,
@@ -595,6 +640,21 @@ class AppSettings {
       shopPhone: shopPhone ?? this.shopPhone,
       receiptHeader: receiptHeader ?? this.receiptHeader,
       receiptFooter: receiptFooter ?? this.receiptFooter,
+      receiptSubtitle: receiptSubtitle ?? this.receiptSubtitle,
+      receiptWifiInfo: receiptWifiInfo ?? this.receiptWifiInfo,
+      receiptBankInfo: receiptBankInfo ?? this.receiptBankInfo,
+      receiptShowAddressPhone: receiptShowAddressPhone ?? this.receiptShowAddressPhone,
+      receiptShowInvoiceCode: receiptShowInvoiceCode ?? this.receiptShowInvoiceCode,
+      receiptShowCheckInOut: receiptShowCheckInOut ?? this.receiptShowCheckInOut,
+      receiptShowSubtotalBreakdown: receiptShowSubtotalBreakdown ?? this.receiptShowSubtotalBreakdown,
+      receiptShowExtraInfo: receiptShowExtraInfo ?? this.receiptShowExtraInfo,
+      receiptShowSignatureLine: receiptShowSignatureLine ?? this.receiptShowSignatureLine,
+      receiptShopNameLarge: receiptShopNameLarge ?? this.receiptShopNameLarge,
+      receiptTotalLarge: receiptTotalLarge ?? this.receiptTotalLarge,
+      receiptDividerStyle: receiptDividerStyle ?? this.receiptDividerStyle,
+      receiptFeedLines: receiptFeedLines ?? this.receiptFeedLines,
+      receiptAutoCut: receiptAutoCut ?? this.receiptAutoCut,
+      receiptCopies: receiptCopies ?? this.receiptCopies,
       paperWidthMm: paperWidthMm ?? this.paperWidthMm,
       printerType: printerType ?? this.printerType,
       printerBluetoothName: printerBluetoothName ?? this.printerBluetoothName,
@@ -615,18 +675,4 @@ class AppSettings {
       autoBackupGoogleDrive: autoBackupGoogleDrive ?? this.autoBackupGoogleDrive,
     );
   }
-}
-
-class AppUser {
-  final String displayName;
-  final String email;
-  final String? photoUrl;
-  final bool isGoogleAccount;
-
-  const AppUser({
-    required this.displayName,
-    required this.email,
-    this.photoUrl,
-    required this.isGoogleAccount,
-  });
 }
