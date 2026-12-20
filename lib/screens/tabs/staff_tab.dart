@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/settings_service.dart';
+import '../../services/vip_service.dart';
 import '../../utils/formatters.dart';
 import '../room_detail_screen.dart';
+import '../vip_upgrade_screen.dart';
 
 class _ActiveStaffItem {
   final SessionStaffEntry entry;
@@ -185,7 +187,10 @@ class StaffTab extends StatelessWidget {
         workingList.add(_ActiveStaffItem(entry: st, session: s.session));
       }
     }
-    final freeStaff = staff.where((m) => !busyIds.contains(m.id)).toList();
+    final isVip = VipService.instance.state.value.isVip;
+    final allowedStaff = isVip ? staff : staff.take(kFreeMaxStaff).toList();
+    final hiddenStaffCount = staff.length - allowedStaff.length;
+    final freeStaff = allowedStaff.where((m) => !busyIds.contains(m.id)).toList();
 
     return RefreshIndicator(
       onRefresh: () async => onRefresh(),
@@ -201,6 +206,38 @@ class StaffTab extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+
+          if (hiddenStaffCount > 0)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.lock_outline_rounded, size: 17, color: Color(0xFFD97706)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Gói Free chỉ dùng $kFreeMaxStaff nhân viên đầu tiên (đang tạm ẩn $hiddenStaffCount người).',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => VipUpgradeScreen.show(context),
+                    child: const Text('Mở VIP', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                  ),
+                ],
+              ),
+            ),
 
           // TOP: FREE STAFF
           _sectionHeader('Nhân viên đang rảnh', freeStaff.length, const Color(0xFF10B981)),

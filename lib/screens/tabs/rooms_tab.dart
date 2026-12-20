@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/database_service.dart';
 import '../../services/settings_service.dart';
+import '../../services/vip_service.dart';
 import '../../utils/formatters.dart';
 import '../room_detail_screen.dart';
+import '../vip_upgrade_screen.dart';
 
 class RoomsTab extends StatelessWidget {
   final List<KaraokeRoom> rooms;
@@ -31,7 +33,9 @@ class RoomsTab extends StatelessWidget {
         busyStaffIds.add(st.staffId);
       }
     }
-    final freeStaff = staff.where((s) => !busyStaffIds.contains(s.id)).toList();
+    final isVip = VipService.instance.state.value.isVip;
+    final allowedStaff = isVip ? staff : staff.take(kFreeMaxStaff).toList();
+    final freeStaff = allowedStaff.where((s) => !busyStaffIds.contains(s.id)).toList();
     final selectedStaffIds = <int>{};
     final selectedItems = <int, int>{};
     final noteCtrl = TextEditingController();
@@ -204,8 +208,11 @@ class RoomsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final settings = SettingsService.instance.current;
+    final isVip = VipService.instance.state.value.isVip;
+    final allowedRooms = isVip ? rooms : rooms.take(kFreeMaxRooms).toList();
+    final hiddenRoomCount = rooms.length - allowedRooms.length;
     final activeRoomIds = activeSessions.map((e) => e.session.roomId).toSet();
-    final emptyRooms = rooms.where((r) => !activeRoomIds.contains(r.id)).toList();
+    final emptyRooms = allowedRooms.where((r) => !activeRoomIds.contains(r.id)).toList();
 
     double totalActiveEstimate = 0;
     for (final d in activeSessions) {
@@ -228,6 +235,38 @@ class RoomsTab extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+
+          if (hiddenRoomCount > 0)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.lock_outline_rounded, size: 17, color: Color(0xFFD97706)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Gói Free chỉ dùng $kFreeMaxRooms phòng đầu tiên (đang tạm ẩn $hiddenRoomCount phòng).',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => VipUpgradeScreen.show(context),
+                    child: const Text('Mở VIP', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                  ),
+                ],
+              ),
+            ),
 
           // TOP: EMPTY ROOMS
           _sectionHeader('Phòng trống', emptyRooms.length, const Color(0xFF10B981)),

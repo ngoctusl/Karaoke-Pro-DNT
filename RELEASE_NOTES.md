@@ -1,7 +1,8 @@
-### Nội dung cập nhật v1.0.10 (Build 11)
-- **Tách riêng hoàn toàn dữ liệu theo từng tài khoản Google**:
-  - Mỗi Gmail có một cơ sở dữ liệu SQLite riêng biệt (`karaoke_pro_<email>.db`) và trạng thái đồng bộ Google Drive riêng biệt.
-  - Khi đăng xuất và đăng nhập Gmail khác, ứng dụng đóng hoàn toàn dữ liệu tài khoản cũ, nạp dữ liệu riêng của tài khoản mới (tài khoản mới tinh ở gói Free sẽ chỉ có **1 phòng** và **1 nhân viên**, không còn dính dữ liệu của tài khoản trước).
-  - Gắn `ValueKey` theo email cho màn hình chính để làm mới sạch toàn bộ danh sách phòng, nhân viên, thực đơn và báo cáo khi đổi tài khoản.
-  - Giữ an toàn toàn bộ dữ liệu cũ (`karaoke_pro_dnt.db`) cho tài khoản chủ sở hữu `ngoctuk50@gmail.com`.
-- Giữ nguyên toàn bộ cải tiến v1.0.9 (tải cập nhật mượt không nháy màn hình/nhảy chữ, thanh tiêu đề gọn không cắt chữ, hệ thống gói Free/VIP tự động qua SePay VietQR).
+### Nội dung cập nhật v1.0.11 (Build 12)
+- Sửa lỗi không mở được trình cài đặt APK (`FileProvider Failed to find configured root ... app_flutter/updates`): chuyển lưu APK sang `filesDir/updates` và bổ sung đầy đủ quyền đường dẫn `file_paths.xml`.
+- Làm sạch ký hiệu Markdown khi hiển thị nội dung cập nhật trong app.
+- Áp dụng chặt giới hạn gói Miễn phí (Free) kể cả khi danh mục có sẵn nhiều dữ liệu hoặc khi hết hạn VIP:
+  - Tab Phòng hát chỉ hiển thị & cho phép mở 1 phòng đầu tiên (dữ liệu phòng khác vẫn giữ an toàn, nâng cấp VIP là mở lại hết).
+  - Tab Nhân viên và hộp thoại thêm nhân viên trong phòng chỉ hiển thị & cho phép điều động 1 nhân viên đầu tiên.
+  - Tab Danh mục đánh dấu Khóa (VIP) cho phòng/nhân viên từ thứ 2 trở đi.
+- Giữ nguyên toàn bộ cải tiến v1.0.10 (tách riêng cơ sở dữ liệu & đồng bộ Drive theo từng Gmail, tải cập nhật mượt không nháy màn hình, thanh tiêu đề gọn đẹp).

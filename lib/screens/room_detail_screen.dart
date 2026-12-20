@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
 import '../services/settings_service.dart';
+import '../services/vip_service.dart';
 import '../utils/formatters.dart';
 import '../widgets/invoice_dialog.dart';
 
@@ -43,7 +44,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
   Future<void> _loadData() async {
     final detail = await DatabaseService.instance.getSessionDetailById(widget.sessionId);
-    final allStaff = await DatabaseService.instance.getStaff();
+    final rawStaff = await DatabaseService.instance.getStaff();
+    final allStaff = VipService.instance.state.value.isVip
+        ? rawStaff
+        : rawStaff.take(kFreeMaxStaff).toList();
     final allItems = await DatabaseService.instance.getMenuItems();
     final activeSessions = await DatabaseService.instance.getActiveSessionDetails();
     final busyIds = <int>{};

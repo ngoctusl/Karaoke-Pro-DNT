@@ -49,6 +49,8 @@ FILE_PATHS_XML = """<?xml version="1.0" encoding="utf-8"?>
     <cache-path name="cache" path="." />
     <external-cache-path name="external_cache" path="." />
     <files-path name="files" path="." />
+    <external-files-path name="external_files" path="." />
+    <root-path name="root" path="." />
 </paths>
 """
 

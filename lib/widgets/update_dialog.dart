@@ -6,6 +6,14 @@ import '../services/update_service.dart';
 class UpdateDialog extends StatelessWidget {
   const UpdateDialog({super.key});
 
+  static String _cleanNotes(String raw) {
+    return raw
+        .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+        .replaceAll('**', '')
+        .replaceAll('`', '')
+        .trim();
+  }
+
   static Future<void> show(BuildContext context) {
     return showDialog<void>(
       context: context,
@@ -109,7 +117,7 @@ class UpdateDialog extends StatelessWidget {
                       color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(140),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Text(st.releaseNotes!, style: const TextStyle(fontSize: 12)),
+                    child: Text(_cleanNotes(st.releaseNotes!), style: const TextStyle(fontSize: 12)),
                   ),
                 ],
               ],
@@ -134,7 +142,7 @@ class UpdateDialog extends StatelessWidget {
                 ),
                 if (st.releaseNotes != null && st.releaseNotes!.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(st.releaseNotes!, style: const TextStyle(fontSize: 12)),
+                  Text(_cleanNotes(st.releaseNotes!), style: const TextStyle(fontSize: 12)),
                 ],
               ],
             );

@@ -320,7 +320,7 @@ class UpdateService {
   }
 
   Future<File> _targetApkFile(String version) async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await getApplicationSupportDirectory();
     final updatesDir = Directory('${dir.path}/updates');
     if (!await updatesDir.exists()) {
       await updatesDir.create(recursive: true);

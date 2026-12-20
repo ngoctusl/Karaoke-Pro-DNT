@@ -8,6 +8,14 @@ import '../services/update_service.dart';
 class ForceUpdateScreen extends StatelessWidget {
   const ForceUpdateScreen({super.key});
 
+  static String _cleanNotes(String raw) {
+    return raw
+        .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+        .replaceAll('**', '')
+        .replaceAll('`', '')
+        .trim();
+  }
+
   Future<void> _installNow(BuildContext context) async {
     try {
       final res = await UpdateService.instance.installReadyApk();
@@ -123,7 +131,7 @@ class ForceUpdateScreen extends StatelessWidget {
                                     border: Border.all(color: const Color(0xFFE5E7EB)),
                                   ),
                                   child: Text(
-                                    updateState.releaseNotes!,
+                                    _cleanNotes(updateState.releaseNotes!),
                                     style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151), height: 1.4),
                                   ),
                                 ),

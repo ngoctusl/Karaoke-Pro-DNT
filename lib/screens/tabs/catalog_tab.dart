@@ -336,13 +336,16 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                 itemCount: widget.rooms.length,
                 itemBuilder: (_, i) {
                   final r = widget.rooms[i];
+                  final locked = !vip.isVip && i >= kFreeMaxRooms;
                   return _catalogCard(
-                    icon: Icons.meeting_room_rounded,
-                    iconBg: const Color(0xFFEEF2FF),
-                    iconFg: const Color(0xFF4F46E5),
-                    title: r.name,
+                    icon: locked ? Icons.lock_rounded : Icons.meeting_room_rounded,
+                    iconBg: locked ? const Color(0xFFFEF3C7) : const Color(0xFFEEF2FF),
+                    iconFg: locked ? const Color(0xFFD97706) : const Color(0xFF4F46E5),
+                    title: locked ? '${r.name} (Khóa - VIP)' : r.name,
                     subtitle: '${formatVnd(r.hourlyRate)} / ${r.unit}${r.note.isNotEmpty ? ' • ${r.note}' : ''}',
-                    onEdit: () => _editRoom(r),
+                    onEdit: () => locked
+                        ? VipUpgradeScreen.show(context, reason: 'Phòng thứ ${i + 1} đang tạm khóa ở gói Free. Nâng cấp VIP để mở lại toàn bộ!')
+                        : _editRoom(r),
                     onDelete: () => _confirmDelete(r.name, () => DatabaseService.instance.deleteRoom(r.id!)),
                   );
                 },
@@ -353,15 +356,18 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                 itemCount: widget.staff.length,
                 itemBuilder: (_, i) {
                   final s = widget.staff[i];
+                  final locked = !vip.isVip && i >= kFreeMaxStaff;
                   return _catalogCard(
-                    icon: Icons.person_rounded,
-                    iconBg: const Color(0xFFFEF3C7),
+                    icon: locked ? Icons.lock_rounded : Icons.person_rounded,
+                    iconBg: locked ? const Color(0xFFFEF3C7) : const Color(0xFFFEF3C7),
                     iconFg: const Color(0xFFD97706),
-                    title: s.name,
+                    title: locked ? '${s.name} (Khóa - VIP)' : s.name,
                     subtitle: '${formatVnd(s.hourlyRate)} / ${s.unit}'
                         '${s.phone.isNotEmpty ? ' • ${s.phone}' : ''}'
                         '${s.note.isNotEmpty ? ' • ${s.note}' : ''}',
-                    onEdit: () => _editStaff(s),
+                    onEdit: () => locked
+                        ? VipUpgradeScreen.show(context, reason: 'Nhân viên thứ ${i + 1} đang tạm khóa ở gói Free. Nâng cấp VIP để mở lại toàn bộ!')
+                        : _editStaff(s),
                     onDelete: () => _confirmDelete(s.name, () => DatabaseService.instance.deleteStaff(s.id!)),
                   );
                 },
