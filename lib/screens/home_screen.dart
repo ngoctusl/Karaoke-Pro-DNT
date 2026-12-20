@@ -12,11 +12,11 @@ import '../services/update_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/update_dialog.dart';
 import 'settings_screen.dart';
-import 'vip_upgrade_screen.dart';
 import 'tabs/catalog_tab.dart';
 import 'tabs/reports_tab.dart';
 import 'tabs/rooms_tab.dart';
 import 'tabs/staff_tab.dart';
+import 'vip_upgrade_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onSignedOut;
@@ -27,9 +27,10 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   int _tabIndex = 0;
   int _reportRefreshTick = 0;
+  late final TabController _opsTabCtrl;
   List<KaraokeRoom> _rooms = [];
   List<StaffMember> _staff = [];
   List<MenuItemModel> _menuItems = [];
@@ -40,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _opsTabCtrl = TabController(length: 2, vsync: this);
     NativeBridge.requestPermissions();
     OvertimeMonitor.instance.start();
     DriveSyncService.instance.init().then((_) {
@@ -56,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _opsTabCtrl.dispose();
     DriveSyncService.instance.syncVersion.removeListener(_onRemoteSync);
     DriveSyncService.instance.stopBackgroundSync();
     OvertimeMonitor.instance.stop();
@@ -105,7 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
     final overtimeCount = _countOvertimeAlerts();
-    final titles = ['Quản lý phòng', 'Nhân viên', 'Danh mục', 'Báo cáo'];
+    final titles = ['Quản lý phòng', 'Danh mục', 'Báo cáo', 'Cài đặt'];
 
     return Scaffold(
       appBar: AppBar(
@@ -127,7 +130,12 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(titles[_tabIndex], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                  Text(
+                    titles[_tabIndex],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
                   if (user != null)
                     Text(
                       user.displayName,
@@ -229,7 +237,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 2),
+            padding: const EdgeInsets.only(right: 8),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () {
@@ -251,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           if (overtimeCount > 0)
             Padding(
-              padding: const EdgeInsets.only(right: 4),
+              padding: const EdgeInsets.only(right: 8),
               child: Chip(
                 avatar: const Icon(Icons.warning_amber_rounded, size: 15, color: Color(0xFFDC2626)),
                 label: Text(
@@ -263,39 +271,47 @@ class _HomeScreenState extends State<HomeScreen> {
                 visualDensity: VisualDensity.compact,
               ),
             ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            padding: const EdgeInsets.only(right: 4),
-            tooltip: 'Cài đặt',
-            icon: const Icon(Icons.settings_outlined, size: 22),
-            onPressed: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SettingsScreen(onSignedOut: widget.onSignedOut),
-                ),
-              );
-              _refreshAll();
-            },
-          ),
         ],
       ),
       body: IndexedStack(
         index: _tabIndex,
         children: [
-          RoomsTab(
-            rooms: _rooms,
-            staff: _staff,
-            menuItems: _menuItems,
-            activeSessions: _activeSessions,
-            now: _now,
-            onRefresh: _refreshAll,
-          ),
-          StaffTab(
-            staff: _staff,
-            activeSessions: _activeSessions,
-            now: _now,
-            onRefresh: _refreshAll,
+          Column(
+            children: [
+              Container(
+                color: Colors.white,
+                child: TabBar(
+                  controller: _opsTabCtrl,
+                  labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                  unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13.5),
+                  tabs: const [
+                    Tab(text: 'Quản lý phòng'),
+                    Tab(text: 'Nhân viên'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _opsTabCtrl,
+                  children: [
+                    RoomsTab(
+                      rooms: _rooms,
+                      staff: _staff,
+                      menuItems: _menuItems,
+                      activeSessions: _activeSessions,
+                      now: _now,
+                      onRefresh: _refreshAll,
+                    ),
+                    StaffTab(
+                      staff: _staff,
+                      activeSessions: _activeSessions,
+                      now: _now,
+                      onRefresh: _refreshAll,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           CatalogTab(
             rooms: _rooms,
@@ -304,6 +320,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onRefresh: _refreshAll,
           ),
           ReportsTab(refreshTick: _reportRefreshTick),
+          SettingsScreen(
+            embedded: true,
+            onSignedOut: widget.onSignedOut,
+          ),
         ],
       ),
       bottomNavigationBar: Container(
@@ -314,18 +334,13 @@ class _HomeScreenState extends State<HomeScreen> {
           selectedIndex: _tabIndex,
           onDestinationSelected: (idx) {
             setState(() => _tabIndex = idx);
-            _refreshAll();
+            if (idx != 3) _refreshAll();
           },
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.meeting_room_outlined),
               selectedIcon: Icon(Icons.meeting_room_rounded, color: Color(0xFF4F46E5)),
-              label: 'Quản lý phòng',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.people_outline_rounded),
-              selectedIcon: Icon(Icons.people_rounded, color: Color(0xFF4F46E5)),
-              label: 'Nhân viên',
+              label: 'Phòng & NV',
             ),
             NavigationDestination(
               icon: Icon(Icons.inventory_2_outlined),
@@ -336,6 +351,11 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icon(Icons.bar_chart_outlined),
               selectedIcon: Icon(Icons.bar_chart_rounded, color: Color(0xFF4F46E5)),
               label: 'Báo cáo',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded, color: Color(0xFF4F46E5)),
+              label: 'Cài đặt',
             ),
           ],
         ),

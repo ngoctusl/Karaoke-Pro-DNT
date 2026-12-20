@@ -19,8 +19,13 @@ import 'vip_upgrade_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final VoidCallback onSignedOut;
+  final bool embedded;
 
-  const SettingsScreen({super.key, required this.onSignedOut});
+  const SettingsScreen({
+    super.key,
+    required this.onSignedOut,
+    this.embedded = false,
+  });
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -497,21 +502,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cài đặt', style: TextStyle(fontWeight: FontWeight.bold)),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton.icon(
-              onPressed: _saveSettings,
-              icon: const Icon(Icons.save_rounded, size: 17),
-              label: const Text('Lưu'),
-            ),
-          ),
-        ],
-      ),
-      body: ListView(
+    final listView = ListView(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 36),
         children: [
           // 1. Version & Mandatory Update
@@ -586,7 +577,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: () async {
                       await AuthService.instance.signOut();
                       if (!mounted) return;
-                      Navigator.of(context).pop();
+                      if (!widget.embedded) {
+                        Navigator.of(context).pop();
+                      }
                       widget.onSignedOut();
                     },
                     child: const Text('Đăng xuất'),
@@ -978,7 +971,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ],
+      );
+
+    if (widget.embedded) {
+      return Stack(
+        children: [
+          listView,
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton.extended(
+              heroTag: 'save_settings_fab',
+              onPressed: _saveSettings,
+              icon: const Icon(Icons.save_rounded, size: 18),
+              label: const Text('Lưu cài đặt'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Cài đặt', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: _saveSettings,
+              icon: const Icon(Icons.save_rounded, size: 17),
+              label: const Text('Lưu'),
+            ),
+          ),
+        ],
       ),
+      body: listView,
     );
   }
 }

@@ -1,8 +1,7 @@
-### Nội dung cập nhật v1.0.14 (Build 15)
-- Cải thiện toàn diện phần **chọn & cấu hình máy in nhiệt**:
-  - Tự động **ưu tiên & gắn nhãn "Gợi ý máy in"** lên đầu danh sách Bluetooth (`Xprinter`, `XP-`, `POS`, `HPRT`, `Sunmi`, `Epson`, `K58/K80`, `RPP`, `MTP`, `Printer`, `Thermal`...).
-  - Hiển thị **dấu tích xanh "Đang chọn"** cho máy in hiện tại, nút **Làm mới**, **Bỏ chọn** và nút **Mở cài đặt Bluetooth** để ghép đôi máy in mới ngay trong luồng.
-  - Khi Bluetooth tắt hoặc chưa cấp quyền, hiển thị hộp thoại hướng dẫn rõ ràng kèm nút mở thẳng **Cài đặt Bluetooth** (thay vì báo lỗi ngắn gọn khó hiểu).
-  - Thêm nhãn trạng thái **Đã chọn / Chưa cấu hình** cho Bluetooth & gợi ý cổng mặc định `9100` cho LAN/Wi-Fi.
-  - Đánh dấu rõ nút **VIP** cho mục máy in nhiệt khi tài khoản đang ở gói Free.
-- Giữ nguyên toàn bộ cải tiến v1.0.13 (danh sách chọn Đơn vị tính, tab Quản lý phòng, khóa in/xuất/chia sẻ theo gói VIP, tách dữ liệu theo từng Gmail và cài mới 1 phòng + 1 nhân viên).
+### Nội dung cập nhật v1.0.15 (Build 16)
+- Tổ chức lại thanh điều hướng dưới cùng gọn đẹp hơn (4 tab):
+  - **Phòng & NV**: gộp **Quản lý phòng** và **Nhân viên** thành 2 tab con chuyển đổi nhanh ngay trong cùng 1 màn hình.
+  - **Danh mục**: giữ nguyên quản lý phòng, nhân viên và đồ ăn/đồ dùng.
+  - **Báo cáo**: giữ nguyên thống kê doanh thu & xuất/chia sẻ (VIP).
+  - **Cài đặt**: đưa xuống thành tab riêng ở thanh dưới cùng, bỏ nút bánh răng trên thanh tiêu đề để giao diện thoáng hơn.
+- Giữ nguyên toàn bộ cải tiến v1.0.14 (chọn máy in nhiệt Bluetooth/LAN thông minh, danh sách chọn Đơn vị tính, yêu cầu VIP cho máy in nhiệt & xuất/chia sẻ, tách dữ liệu theo từng Gmail).
