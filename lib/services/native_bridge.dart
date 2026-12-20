@@ -65,6 +65,17 @@ class NativeBridge {
     return res ?? fileName;
   }
 
+  static Future<bool> authenticateDeviceLock({
+    String title = 'Xác thực Chủ sở hữu',
+    String description = 'Mở khóa màn hình để tiếp tục',
+  }) async {
+    final ok = await _channel.invokeMethod<bool>('authenticateDeviceLock', {
+      'title': title,
+      'description': description,
+    });
+    return ok == true;
+  }
+
   static Future<void> openExternalUrl(String url) async {
     await _channel.invokeMethod('openExternalUrl', {'url': url});
   }

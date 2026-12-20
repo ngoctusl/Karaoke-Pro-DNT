@@ -253,4 +253,68 @@ class VipService {
       client.close(force: true);
     }
   }
+
+  Future<Map<String, dynamic>> _callAdminVip(Map<String, dynamic> payload) async {
+    final headers = await AuthService.instance.getGoogleAuthHeaders();
+    final auth = headers?['Authorization'] ?? headers?['authorization'];
+    if (auth == null || auth.isEmpty) {
+      throw Exception('Không lấy được phiên đăng nhập Google. Vui lòng kiểm tra mạng hoặc đăng nhập lại.');
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    try {
+      final uri = Uri.parse('$kVipServerUrl/api/admin/vip');
+      final req = await client.postUrl(uri);
+      req.headers.set('Content-Type', 'application/json; charset=UTF-8');
+      req.headers.set('Authorization', auth);
+      req.add(utf8.encode(jsonEncode(payload)));
+      final resp = await req.close();
+      final body = await utf8.decodeStream(resp);
+      final map = jsonDecode(body) as Map<String, dynamic>;
+      if (resp.statusCode != 200 || map['ok'] != true) {
+        throw Exception(map['error'] ?? 'Lỗi máy chủ quản trị VIP (mã ${resp.statusCode}).');
+      }
+      return map;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  VipState _parseVipState(Map<String, dynamic> map) {
+    final expIso = map['expiresAt']?.toString();
+    final exp = expIso != null && expIso.isNotEmpty ? DateTime.tryParse(expIso)?.toLocal() : null;
+    return VipState(
+      isVip: map['isVip'] == true,
+      isOwner: map['isOwner'] == true,
+      plan: (map['plan'] ?? 'free').toString(),
+      expiresAt: exp,
+      daysLeft: (map['daysLeft'] as num?)?.toInt() ?? 0,
+      isLoading: false,
+    );
+  }
+
+  Future<VipState> adminCheckVip(String email) async {
+    final map = await _callAdminVip({'action': 'check', 'email': email});
+    return _parseVipState(map);
+  }
+
+  Future<VipState> adminGrantVip({
+    required String email,
+    required int days,
+    String plan = 'monthly',
+    String mode = 'extend',
+  }) async {
+    final map = await _callAdminVip({
+      'action': 'grant',
+      'email': email,
+      'days': days,
+      'plan': plan,
+      'mode': mode,
+    });
+    return _parseVipState(map);
+  }
+
+  Future<VipState> adminRevokeVip(String email) async {
+    final map = await _callAdminVip({'action': 'revoke', 'email': email});
+    return _parseVipState(map);
+  }
 }

@@ -16,6 +16,7 @@ import '../services/update_service.dart';
 import '../services/vip_service.dart';
 import '../utils/formatters.dart';
 import '../widgets/update_dialog.dart';
+import 'admin_vip_screen.dart';
 import 'vip_upgrade_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -566,6 +567,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: Text(vip.isVip ? 'Xem / Gia hạn gói VIP' : 'Nâng cấp VIP (99k/tháng • 599k/năm)'),
                     ),
                   ),
+                  if (vip.isOwner) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => AdminVipScreen.show(context),
+                        icon: const Icon(Icons.admin_panel_settings_rounded, size: 18),
+                        label: const Text('Quản trị VIP thủ công (Khóa màn hình)'),
+                      ),
+                    ),
+                  ],
                 ],
               );
             },

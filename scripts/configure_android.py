@@ -57,6 +57,8 @@ FILE_PATHS_XML = """<?xml version="1.0" encoding="utf-8"?>
 MAIN_ACTIVITY_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
 
 import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
@@ -89,6 +91,8 @@ class MainActivity : FlutterActivity() {
     private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private val OVERTIME_CHANNEL_ID = "karaoke_overtime_alerts"
     private val executor = Executors.newSingleThreadExecutor()
+    private val REQ_DEVICE_AUTH = 2027
+    private var pendingAuthResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -147,6 +151,11 @@ class MainActivity : FlutterActivity() {
                     } else {
                         openExternalUrl(url, result)
                     }
+                }
+                "authenticateDeviceLock" -> {
+                    val title = call.argument<String>("title") ?: "Xác thực Chủ sở hữu"
+                    val description = call.argument<String>("description") ?: "Mở khóa màn hình để tiếp tục"
+                    authenticateDeviceLock(title, description, result)
                 }
                 else -> result.notImplemented()
             }
@@ -233,6 +242,37 @@ class MainActivity : FlutterActivity() {
             }
         } catch (e: Exception) {
             result.error("SAVE_ERROR", "Không lưu được ảnh QR: ${e.message}", null)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun authenticateDeviceLock(title: String, description: String, result: MethodChannel.Result) {
+        try {
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            if (km == null || !km.isDeviceSecure) {
+                result.error("NO_SCREEN_LOCK", "Thiết bị chưa thiết lập khóa màn hình.", null)
+                return
+            }
+            val intent = km.createConfirmDeviceCredentialIntent(title, description)
+            if (intent == null) {
+                result.error("NO_SCREEN_LOCK", "Không thể mở màn hình xác thực khóa thiết bị.", null)
+                return
+            }
+            pendingAuthResult?.success(false)
+            pendingAuthResult = result
+            startActivityForResult(intent, REQ_DEVICE_AUTH)
+        } catch (e: Exception) {
+            pendingAuthResult = null
+            result.error("AUTH_ERROR", "Lỗi xác thực khóa màn hình: ${e.message}", null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_DEVICE_AUTH) {
+            val res = pendingAuthResult
+            pendingAuthResult = null
+            res?.success(resultCode == Activity.RESULT_OK)
         }
     }
 
