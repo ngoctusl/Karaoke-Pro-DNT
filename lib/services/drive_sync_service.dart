@@ -36,13 +36,26 @@ class DriveSyncService {
   Timer? _pollTimer;
   bool _pendingWhileBusy = false;
 
+  String _accountKey(String base) {
+    final email = (AuthService.instance.currentUser?.email ?? '').trim().toLowerCase();
+    if (email.isEmpty) return base;
+    final safe = email.replaceAll('@', '_at_').replaceAll(RegExp(r'[^a-z0-9._-]'), '_');
+    return '${base}_$safe';
+  }
+
+  Future<void> resetForAccountSwitch() async {
+    stopBackgroundSync();
+    isSyncing.value = false;
+    _pendingWhileBusy = false;
+    lastSyncTime.value = null;
+    hasPendingChanges.value = false;
+  }
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final iso = prefs.getString(_prefLastSyncKey);
-    if (iso != null && iso.isNotEmpty) {
-      lastSyncTime.value = DateTime.tryParse(iso);
-    }
-    hasPendingChanges.value = prefs.getBool(_prefPendingKey) ?? false;
+    final iso = prefs.getString(_accountKey(_prefLastSyncKey));
+    lastSyncTime.value = (iso != null && iso.isNotEmpty) ? DateTime.tryParse(iso) : null;
+    hasPendingChanges.value = prefs.getBool(_accountKey(_prefPendingKey)) ?? false;
     SettingsService.instance.onLocalSettingsChanged = triggerAutoBackupIfEnabled;
   }
 
@@ -66,14 +79,14 @@ class DriveSyncService {
   Future<void> _setPending(bool pending) async {
     hasPendingChanges.value = pending;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_prefPendingKey, pending);
+    await prefs.setBool(_accountKey(_prefPendingKey), pending);
   }
 
   Future<void> _recordSyncTime() async {
     final now = DateTime.now();
     lastSyncTime.value = now;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefLastSyncKey, now.toIso8601String());
+    await prefs.setString(_accountKey(_prefLastSyncKey), now.toIso8601String());
   }
 
   /// Marks local data dirty (persists across offline/restarts) and schedules

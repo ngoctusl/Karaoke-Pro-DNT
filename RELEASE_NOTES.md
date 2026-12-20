@@ -1,7 +1,7 @@
-### Nội dung cập nhật v1.0.9 (Build 10)
-- Sửa triệt để lỗi **nháy màn hình và nhảy chữ khi tải bản cập nhật**:
-  - Giới hạn tần suất cập nhật tiến độ tải APK (chỉ cập nhật theo từng % nguyên, tối thiểu 120ms/lần thay vì liên tục theo từng gói dữ liệu mạng).
-  - Tách riêng phần thanh tiến độ & số `%` bằng chữ số đều (`tabularFigures`), không còn vẽ lại toàn màn hình hay làm giật/nhảy dòng chữ và icon.
-  - Lưu file APK cập nhật vào bộ nhớ bền vững (`filesDir/updates`) tránh bị Android tự xóa trước khi cài đặt.
-- Tối ưu thanh tiêu đề **HomeScreen** gọn gàng hơn: không còn bị cắt chữ **`Phòng K...`**, hiển thị đẹp cả huy hiệu **VIP / Free** và phiên bản **v1.0.9**.
-- Tự động làm mới trạng thái **VIP** ngay khi mở màn hình chính để đảm bảo tài khoản chủ sở hữu và khách đã thanh toán hiển thị đúng tức thì.
+### Nội dung cập nhật v1.0.10 (Build 11)
+- **Tách riêng hoàn toàn dữ liệu theo từng tài khoản Google**:
+  - Mỗi Gmail có một cơ sở dữ liệu SQLite riêng biệt (`karaoke_pro_<email>.db`) và trạng thái đồng bộ Google Drive riêng biệt.
+  - Khi đăng xuất và đăng nhập Gmail khác, ứng dụng đóng hoàn toàn dữ liệu tài khoản cũ, nạp dữ liệu riêng của tài khoản mới (tài khoản mới tinh ở gói Free sẽ chỉ có **1 phòng** và **1 nhân viên**, không còn dính dữ liệu của tài khoản trước).
+  - Gắn `ValueKey` theo email cho màn hình chính để làm mới sạch toàn bộ danh sách phòng, nhân viên, thực đơn và báo cáo khi đổi tài khoản.
+  - Giữ an toàn toàn bộ dữ liệu cũ (`karaoke_pro_dnt.db`) cho tài khoản chủ sở hữu `ngoctuk50@gmail.com`.
+- Giữ nguyên toàn bộ cải tiến v1.0.9 (tải cập nhật mượt không nháy màn hình/nhảy chữ, thanh tiêu đề gọn không cắt chữ, hệ thống gói Free/VIP tự động qua SePay VietQR).

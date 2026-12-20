@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
+import 'auth_service.dart';
 import 'drive_sync_service.dart';
 import 'settings_service.dart';
 
@@ -13,11 +15,61 @@ class DatabaseService {
   DatabaseService._();
 
   Database? _db;
+  String? _activeEmail;
+
+  static const String _legacyOwnerEmail = 'ngoctuk50@gmail.com';
+
+  String _normalizeEmail(String? email) {
+    final e = (email ?? AuthService.instance.currentUser?.email ?? '').trim().toLowerCase();
+    return e;
+  }
+
+  String _dbFileNameForEmail(String email) {
+    if (email.isEmpty) return 'karaoke_pro_guest.db';
+    final safe = email.replaceAll('@', '_at_').replaceAll(RegExp(r'[^a-z0-9._-]'), '_');
+    return 'karaoke_pro_$safe.db';
+  }
+
+  Future<void> closeDatabase() async {
+    if (_db != null) {
+      await _db!.close();
+      _db = null;
+    }
+    _activeEmail = null;
+  }
+
+  Future<void> switchAccount(String? email) async {
+    final normalized = _normalizeEmail(email);
+    if (_db != null && _activeEmail == normalized) return;
+    await closeDatabase();
+    _activeEmail = normalized;
+    if (normalized.isNotEmpty) {
+      await database;
+    }
+  }
 
   Future<Database> get database async {
-    if (_db != null) return _db!;
+    final currentEmail = _normalizeEmail(_activeEmail);
+    if (_db != null && _activeEmail == currentEmail) return _db!;
+    if (_db != null) {
+      await _db!.close();
+      _db = null;
+    }
+    _activeEmail = currentEmail;
+
     final dbPath = await getDatabasesPath();
-    final fullPath = p.join(dbPath, 'karaoke_pro_dnt.db');
+    final fileName = _dbFileNameForEmail(currentEmail);
+    final fullPath = p.join(dbPath, fileName);
+
+    // One-time safe migration: keep existing legacy DB exclusively for owner account
+    if (currentEmail == _legacyOwnerEmail && !await File(fullPath).exists()) {
+      final legacyPath = p.join(dbPath, 'karaoke_pro_dnt.db');
+      final legacyFile = File(legacyPath);
+      if (await legacyFile.exists()) {
+        await legacyFile.copy(fullPath);
+      }
+    }
+
     _db = await openDatabase(
       fullPath,
       version: 3,

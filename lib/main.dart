@@ -13,9 +13,9 @@ import 'widgets/force_update_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SettingsService.instance.load();
-  await DatabaseService.instance.database;
   await UpdateService.instance.init();
   final restoredUser = await AuthService.instance.restoreSession();
+  await DatabaseService.instance.switchAccount(restoredUser?.email);
   await VipService.instance.init();
   runApp(KaraokeProApp(initialUser: restoredUser));
 }
@@ -129,15 +129,22 @@ class _KaraokeProAppState extends State<KaraokeProApp> with WidgetsBindingObserv
           }
           if (_user == null) {
             return LoginScreen(
-              onLoggedIn: (u) {
+              onLoggedIn: (u) async {
+                await DriveSyncService.instance.resetForAccountSwitch();
+                await DatabaseService.instance.switchAccount(u.email);
+                await VipService.instance.init();
+                if (!mounted) return;
                 setState(() => _user = u);
-                VipService.instance.refreshStatus(silent: true);
               },
             );
           }
           return HomeScreen(
-            onSignedOut: () {
-              VipService.instance.clearOnSignOut();
+            key: ValueKey(_user!.email.toLowerCase()),
+            onSignedOut: () async {
+              await DriveSyncService.instance.resetForAccountSwitch();
+              await DatabaseService.instance.closeDatabase();
+              await VipService.instance.clearOnSignOut();
+              if (!mounted) return;
               setState(() => _user = null);
             },
           );
