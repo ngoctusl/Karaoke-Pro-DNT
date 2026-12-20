@@ -84,6 +84,7 @@ class UpdateService {
   Timer? _pollTimer;
   String? _pendingDownloadUrl;
   String? _lastNotifiedVersion;
+  String? _lastEtag;
 
   /// Loads any previously detected mandatory update from disk so the app stays
   /// locked even if the user disables internet or restarts the app without installing.
@@ -153,7 +154,7 @@ class UpdateService {
     // Immediate check on launch
     checkForUpdates(silent: true);
     // Poll every 5 minutes
-    _pollTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+    _pollTimer = Timer.periodic(const Duration(minutes: 10), (_) {
       checkForUpdates(silent: true);
     });
   }
@@ -198,6 +199,45 @@ class UpdateService {
     return remoteBuild > kAppBuildNumber;
   }
 
+  Future<Map<String, String>?> _fetchLatestReleaseViaWebFallback(HttpClient client) async {
+    try {
+      final latestUri = Uri.parse('https://github.com/$kDefaultGitHubRepo/releases/latest');
+      final req = await client.getUrl(latestUri);
+      req.followRedirects = false;
+      req.headers.set('User-Agent', 'Mozilla/5.0 (Android; KaraokeProDNT/$kAppVersion)');
+      final resp = await req.close();
+      final loc = resp.headers.value(HttpHeaders.locationHeader) ?? '';
+      await resp.drain<void>();
+
+      final tagMatch = RegExp(r'/releases/tag/([^/?#]+)').firstMatch(loc);
+      if (tagMatch == null) return null;
+      final tag = Uri.decodeComponent(tagMatch.group(1)!);
+
+      // Fetch expanded_assets HTML fragment to find the exact .apk download URL
+      final assetsUri = Uri.parse(
+        'https://github.com/$kDefaultGitHubRepo/releases/expanded_assets/${Uri.encodeComponent(tag)}',
+      );
+      final aReq = await client.getUrl(assetsUri);
+      aReq.headers.set('User-Agent', 'Mozilla/5.0 (Android; KaraokeProDNT/$kAppVersion)');
+      final aResp = await aReq.close();
+      if (aResp.statusCode != 200) {
+        await aResp.drain<void>();
+        return null;
+      }
+      final html = await utf8.decodeStream(aResp);
+      final apkMatch = RegExp(r'href="(/[^"]+/releases/download/[^"]+\.apk)"').firstMatch(html);
+      if (apkMatch == null) return null;
+      final apkUrl = 'https://github.com${apkMatch.group(1)!}';
+      return {
+        'tag': tag,
+        'apkUrl': apkUrl,
+        'notes': 'Bản cập nhật mới $tag đã sẵn sàng cài đặt.',
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> checkForUpdates({bool silent = false}) async {
     if (state.value.status == UpdateStatus.downloading) return;
     final wasLocked = state.value.isForcedLocked;
@@ -208,13 +248,25 @@ class UpdateService {
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
+      String tagName = '';
+      String notes = '';
+      String? apkUrl;
+
       final uri = Uri.parse('https://api.github.com/repos/$kDefaultGitHubRepo/releases/latest');
       final req = await client.getUrl(uri);
       req.headers.set('Accept', 'application/vnd.github+json');
       req.headers.set('User-Agent', 'KaraokeProDNT/$kAppVersion');
+      if (_lastEtag != null && _lastEtag!.isNotEmpty && silent) {
+        req.headers.set('If-None-Match', _lastEtag!);
+      }
 
       final resp = await req.close();
+      if (resp.statusCode == 304) {
+        await resp.drain<void>();
+        return;
+      }
       if (resp.statusCode == 404) {
+        await resp.drain<void>();
         if (!silent && !wasLocked) {
           state.value = const UpdateState(
             status: UpdateStatus.upToDate,
@@ -224,31 +276,39 @@ class UpdateService {
         return;
       }
 
-      if (resp.statusCode != 200) {
-        if (!silent || wasLocked) {
-          state.value = state.value.copyWith(
-            status: wasLocked ? UpdateStatus.available : UpdateStatus.error,
-            errorMessage: 'Không kiểm tra được máy chủ (mã ${resp.statusCode}). Vui lòng kiểm tra mạng.',
-            isForcedLocked: wasLocked,
-          );
+      if (resp.statusCode == 200) {
+        final etag = resp.headers.value('etag');
+        if (etag != null && etag.isNotEmpty) _lastEtag = etag;
+        final bodyText = await utf8.decodeStream(resp);
+        final data = jsonDecode(bodyText) as Map<String, dynamic>;
+        tagName = (data['tag_name'] ?? '').toString();
+        notes = (data['body'] ?? '').toString().trim();
+        final assets = (data['assets'] as List<dynamic>?) ?? const [];
+        for (final a in assets) {
+          final m = a as Map<String, dynamic>;
+          final name = (m['name'] ?? '').toString().toLowerCase();
+          if (name.endsWith('.apk')) {
+            apkUrl = (m['browser_download_url'] ?? '').toString();
+            break;
+          }
         }
-        return;
-      }
-
-      final bodyText = await utf8.decodeStream(resp);
-      final data = jsonDecode(bodyText) as Map<String, dynamic>;
-      final tagName = (data['tag_name'] ?? '').toString();
-      final notes = (data['body'] ?? '').toString().trim();
-      final assets = (data['assets'] as List<dynamic>?) ?? const [];
-
-      String? apkUrl;
-      for (final a in assets) {
-        final m = a as Map<String, dynamic>;
-        final name = (m['name'] ?? '').toString().toLowerCase();
-        if (name.endsWith('.apk')) {
-          apkUrl = (m['browser_download_url'] ?? '').toString();
-          break;
+      } else {
+        await resp.drain<void>();
+        // Fallback directly to github.com/releases/latest (no API 403/429 rate limit!)
+        final fallback = await _fetchLatestReleaseViaWebFallback(client);
+        if (fallback == null) {
+          if (!silent || wasLocked) {
+            state.value = state.value.copyWith(
+              status: wasLocked ? UpdateStatus.available : UpdateStatus.error,
+              errorMessage: 'Không kiểm tra được máy chủ (mã ${resp.statusCode}). Vui lòng kiểm tra mạng.',
+              isForcedLocked: wasLocked,
+            );
+          }
+          return;
         }
+        tagName = fallback['tag'] ?? '';
+        apkUrl = fallback['apkUrl'];
+        notes = fallback['notes'] ?? '';
       }
 
       if (tagName.isEmpty || !_isNewer(tagName) || apkUrl == null || apkUrl.isEmpty) {

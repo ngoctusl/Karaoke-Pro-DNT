@@ -1,6 +1,5 @@
-### Nội dung cập nhật v1.0.22 (Build 23)
-- Thiết kế lại thẻ **Thông tin ứng dụng & Liên hệ Zalo** ở cuối màn hình **Cài đặt** gọn đẹp, cân đối, không bị gãy dòng:
-  - Hàng trên hiển thị biểu tượng ứng dụng, tên **Karaoke Pro - DNT**, ghi chú tự động cập nhật và huy hiệu phiên bản `v1.0.22` sắc nét.
-  - Hàng dưới hiển thị **Zalo hỗ trợ (`0345511996`)** với nút **Mở Zalo** trực tiếp và nút **Sao chép** số điện thoại.
-- Bổ sung thông báo lỗi rõ ràng khi máy chủ Cloudflare Worker chưa được cập nhật endpoint `/api/admin/vip` (mã 404).
-- Giữ nguyên toàn bộ cải tiến v1.0.21 (tự quét app ngân hàng & ví điện tử đang cài trên máy, rút gọn cảnh báo nội dung chuyển khoản, quản trị VIP thủ công có khóa màn hình).
+### Nội dung cập nhật v1.0.23 (Build 24)
+- Khắc phục triệt để lỗi **"Không kiểm tra được máy chủ (mã 403)"** khi kiểm tra cập nhật trên mạng 4G/5G hoặc kiểm tra nhiều lần:
+  - Lưu bộ nhớ đệm `ETag` (`If-None-Match`) để GitHub trả về `304` không tốn hạn mức API và giãn chu kỳ kiểm tra nền sang 10 phút.
+  - Tự động chuyển sang dự phòng trực tiếp qua trang GitHub Releases (`releases/latest` + `expanded_assets`, không giới hạn lượt truy cập) mỗi khi GitHub API báo lỗi 403/429.
+- Giữ nguyên toàn bộ cải tiến v1.0.22 (thẻ phiên bản & Zalo `0345511996` thiết kế lại gọn đẹp có nút Mở Zalo trực tiếp, quét app ngân hàng & ví điện tử trên máy, quản trị VIP thủ công có khóa màn hình).
