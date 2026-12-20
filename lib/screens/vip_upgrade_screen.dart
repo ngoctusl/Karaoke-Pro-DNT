@@ -150,20 +150,54 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
     return Uri.https('dl.vietqr.io', '/pay', params).toString();
   }
 
-  Future<void> _openBankApp(VipOrder order, _BankAppOption bank) async {
-    final link = _buildVietQrDeeplink(order, appId: bank.appId);
+  Future<void> _openWalletWithSavedQr(VipOrder order, _BankAppOption bank) async {
+    bool saved = false;
     try {
-      await NativeBridge.openExternalUrl(link);
-    } catch (e) {
-      if (!mounted) return;
+      final bytes = await _downloadQrBytes(order.qrUrl);
+      await NativeBridge.saveImageToGallery('VietQR_${order.code}.png', bytes);
+      saved = true;
+    } catch (_) {
+      // Proceed to launch wallet even if gallery save fails
+    }
+    final launched = await NativeBridge.launchAppPackages(bank.packages);
+    if (!mounted) return;
+    if (launched) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Không mở được ${bank.name}. Bạn hãy thử nút "Lưu ảnh QR" hoặc "Chia sẻ QR" nhé.',
+            saved
+                ? 'Đã lưu mã QR vào thư viện! Đang mở ${bank.name} — bạn chọn Quét mã → Chọn ảnh từ thư viện nhé.'
+                : 'Đang mở ${bank.name}. Bạn hãy quét mã QR hoặc nhập đúng nội dung ${order.code}.',
           ),
-          backgroundColor: Theme.of(context).colorScheme.error,
+          duration: const Duration(seconds: 5),
         ),
       );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saved
+                ? 'Đã lưu ảnh QR vào thư viện. Bạn hãy mở ${bank.name} và chọn ảnh QR để quét nhé.'
+                : 'Không mở được ${bank.name}. Bạn hãy dùng nút "Lưu ảnh QR" hoặc "Chia sẻ QR" nhé.',
+          ),
+          backgroundColor: saved ? null : Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openBankApp(VipOrder order, _BankAppOption bank) async {
+    // E-wallets (Viettel Money, MoMo, ZaloPay, VNPT Money, ShopeePay) are not supported
+    // by dl.vietqr.io Android deeplinks — save QR to Gallery and launch the wallet app directly!
+    if (bank.isWallet) {
+      await _openWalletWithSavedQr(order, bank);
+      return;
+    }
+    final link = _buildVietQrDeeplink(order, appId: bank.appId);
+    try {
+      await NativeBridge.openExternalUrl(link);
+    } catch (_) {
+      await _openWalletWithSavedQr(order, bank);
     }
   }
 
@@ -285,10 +319,13 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
                                   ),
                                 ),
                                 Text(
-                                  bank.name,
+                                  bank.isWallet ? 'Lưu QR & mở ví' : bank.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: bank.isWallet ? const Color(0xFF7C3AED) : const Color(0xFF6B7280),
+                                  ),
                                 ),
                               ],
                             ),

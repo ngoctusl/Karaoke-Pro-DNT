@@ -191,6 +191,10 @@ class MainActivity : FlutterActivity() {
                     val pkgs = call.argument<List<String>>("packages") ?: emptyList()
                     result.success(getInstalledPackages(pkgs))
                 }
+                "launchPackage" -> {
+                    val pkgs = call.argument<List<String>>("packages") ?: emptyList()
+                    result.success(launchPackage(pkgs))
+                }
                 "verifyAppSignature" -> {
                     result.success(verifyAppSignature())
                 }
@@ -364,6 +368,22 @@ class MainActivity : FlutterActivity() {
             }
         }
         return installed
+    }
+
+    private fun launchPackage(packages: List<String>): Boolean {
+        for (pkg in packages) {
+            try {
+                val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launchIntent)
+                    return true
+                }
+            } catch (_: Exception) {
+                // Try next candidate package
+            }
+        }
+        return false
     }
 
     private fun openExternalUrl(url: String, result: MethodChannel.Result) {

@@ -109,6 +109,15 @@ class NativeBridge {
     }
   }
 
+  static Future<bool> launchAppPackages(List<String> packages) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('launchPackage', {'packages': packages});
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> openExternalUrl(String url) async {
     await _channel.invokeMethod('openExternalUrl', {'url': url});
   }
