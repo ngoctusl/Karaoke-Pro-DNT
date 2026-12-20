@@ -4,6 +4,8 @@ Configure Android platform files after `flutter create --platforms=android`.
 - Patches AndroidManifest.xml with Bluetooth, Notification, Internet, Install Packages permissions, FileProvider & App label
 - Creates res/xml/file_paths.xml for APK FileProvider installation
 - Configures permanent 25-year release signing keystore (keystore/karaoke_pro_dnt_release.jks) and minSdk >= 23
+- Disables lintVitalAnalyzeRelease across root subprojects (fixes :google_sign_in_android:lintVitalAnalyzeRelease AGP crash) and sets app lint checkReleaseBuilds=false
+- Increases Gradle JVM heap in android/gradle.properties
 - Writes native Kotlin MainActivity.kt with MethodChannel for Bluetooth ESC/POS printing, Android Notifications & in-app APK install
 """
 import re
@@ -15,6 +17,9 @@ MANIFEST_PATH = ANDROID_DIR / "app" / "src" / "main" / "AndroidManifest.xml"
 RES_XML_DIR = ANDROID_DIR / "app" / "src" / "main" / "res" / "xml"
 GRADLE_GROOVY = ANDROID_DIR / "app" / "build.gradle"
 GRADLE_KTS = ANDROID_DIR / "app" / "build.gradle.kts"
+ROOT_GRADLE_GROOVY = ANDROID_DIR / "build.gradle"
+ROOT_GRADLE_KTS = ANDROID_DIR / "build.gradle.kts"
+GRADLE_PROPERTIES = ANDROID_DIR / "gradle.properties"
 
 PERMISSIONS_BLOCK = """    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -321,7 +326,53 @@ def patch_manifest():
     print("Patched AndroidManifest.xml")
 
 
-def patch_gradle():
+def patch_root_gradle():
+    """Disable lintVital tasks across all subprojects (prevents :google_sign_in_android:lintVitalAnalyzeRelease AGP crash)."""
+    if ROOT_GRADLE_KTS.exists():
+        text = ROOT_GRADLE_KTS.read_text(encoding="utf-8")
+        if "lintVital" not in text:
+            text += (
+                "\nsubprojects {\n"
+                "    tasks.matching { it.name.contains(\"lintVital\", ignoreCase = true) }.configureEach {\n"
+                "        enabled = false\n"
+                "    }\n"
+                "}\n"
+            )
+            ROOT_GRADLE_KTS.write_text(text, encoding="utf-8")
+            print("Patched root android/build.gradle.kts (disabled subproject lintVital)")
+
+    if ROOT_GRADLE_GROOVY.exists():
+        text = ROOT_GRADLE_GROOVY.read_text(encoding="utf-8")
+        if "lintVital" not in text and "lintvital" not in text:
+            text += (
+                "\nsubprojects {\n"
+                "    tasks.matching { it.name.toLowerCase().contains('lintvital') }.configureEach {\n"
+                "        enabled = false\n"
+                "    }\n"
+                "}\n"
+            )
+            ROOT_GRADLE_GROOVY.write_text(text, encoding="utf-8")
+            print("Patched root android/build.gradle (disabled subproject lintVital)")
+
+
+def patch_gradle_properties():
+    if not GRADLE_PROPERTIES.exists():
+        return
+    text = GRADLE_PROPERTIES.read_text(encoding="utf-8")
+    if re.search(r"^org\.gradle\.jvmargs=", text, re.M):
+        text = re.sub(
+            r"^org\.gradle\.jvmargs=.*$",
+            "org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=512m",
+            text,
+            flags=re.M,
+        )
+    else:
+        text += "\norg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=512m\n"
+    GRADLE_PROPERTIES.write_text(text, encoding="utf-8")
+    print("Patched android/gradle.properties")
+
+
+def patch_app_gradle():
     keystore_exists = (ROOT / "keystore" / "karaoke_pro_dnt_release.jks").exists()
 
     if GRADLE_KTS.exists():
@@ -329,6 +380,15 @@ def patch_gradle():
         text = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', text)
         if 'multiDexEnabled' not in text:
             text = re.sub(r'(minSdk[^\n]*\n)', r'\1        multiDexEnabled = true\n', text, count=1)
+        if 'checkReleaseBuilds' not in text:
+            lint_block = (
+                "    lint {\n"
+                "        checkReleaseBuilds = false\n"
+                "        abortOnError = false\n"
+                "    }\n\n"
+                "    buildTypes {"
+            )
+            text = text.replace("    buildTypes {", lint_block, 1)
         if keystore_exists and 'karaoke_pro_dnt_release.jks' not in text:
             signing_block = """    signingConfigs {
         create("release") {
@@ -346,7 +406,7 @@ def patch_gradle():
                 'signingConfig = signingConfigs.getByName("release")',
             )
         GRADLE_KTS.write_text(text, encoding="utf-8")
-        print("Patched build.gradle.kts")
+        print("Patched android/app/build.gradle.kts")
 
     if GRADLE_GROOVY.exists():
         text = GRADLE_GROOVY.read_text(encoding="utf-8")
@@ -354,6 +414,15 @@ def patch_gradle():
         text = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', text)
         if 'multiDexEnabled' not in text:
             text = re.sub(r'(minSdk[^\n]*\n)', r'\1        multiDexEnabled true\n', text, count=1)
+        if 'checkReleaseBuilds' not in text:
+            lint_block = (
+                "    lint {\n"
+                "        checkReleaseBuilds false\n"
+                "        abortOnError false\n"
+                "    }\n\n"
+                "    buildTypes {"
+            )
+            text = text.replace("    buildTypes {", lint_block, 1)
         if keystore_exists and 'karaoke_pro_dnt_release.jks' not in text:
             signing_block = """    signingConfigs {
         release {
@@ -375,7 +444,7 @@ def patch_gradle():
                 "signingConfig = signingConfigs.release",
             )
         GRADLE_GROOVY.write_text(text, encoding="utf-8")
-        print("Patched build.gradle")
+        print("Patched android/app/build.gradle")
 
 
 def write_main_activity():
@@ -389,6 +458,8 @@ def write_main_activity():
 if __name__ == "__main__":
     write_file_paths()
     patch_manifest()
-    patch_gradle()
+    patch_root_gradle()
+    patch_gradle_properties()
+    patch_app_gradle()
     write_main_activity()
     print("Android configuration complete.")

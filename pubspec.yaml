@@ -1,7 +1,7 @@
 name: karaoke_pro_dnt
 description: Ứng dụng quản lý quán Karaoke cho Android - Đăng nhập Google, tính giờ phòng & nhân viên, in hóa đơn nhiệt ESC/POS, báo cáo doanh thu, tự động cập nhật.
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
