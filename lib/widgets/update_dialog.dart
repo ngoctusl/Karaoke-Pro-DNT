@@ -31,8 +31,8 @@ class UpdateDialog extends StatelessWidget {
             content: Text('Vui lòng bật "Cho phép cài đặt ứng dụng từ nguồn này" rồi bấm Cài đặt lại.'),
           ),
         );
-      } else if (res == 'MISSING') {
-        await UpdateService.instance.downloadLatestApk();
+      } else if (res == 'MISSING' || res == 'CORRUPT') {
+        await UpdateService.instance.redownloadLatestApk();
       }
     } catch (e) {
       if (!context.mounted) return;
@@ -92,6 +92,12 @@ class UpdateDialog extends StatelessWidget {
                 LinearProgressIndicator(value: st.progress > 0 ? st.progress : null),
               ],
             );
+            actions.add(
+              TextButton(
+                onPressed: () => UpdateService.instance.cancelDownload(),
+                child: const Text('Hủy tải'),
+              ),
+            );
             break;
 
           case UpdateStatus.readyToInstall:
@@ -121,6 +127,12 @@ class UpdateDialog extends StatelessWidget {
                   ),
                 ],
               ],
+            );
+            actions.add(
+              TextButton(
+                onPressed: () => UpdateService.instance.redownloadLatestApk(),
+                child: const Text('Tải lại'),
+              ),
             );
             actions.add(
               FilledButton.icon(
@@ -158,8 +170,14 @@ class UpdateDialog extends StatelessWidget {
           case UpdateStatus.error:
             body = Text(st.errorMessage ?? 'Không thể kiểm tra bản cập nhật lúc này.');
             actions.add(
+              TextButton(
+                onPressed: () => UpdateService.instance.openDownloadInBrowser(),
+                child: const Text('Trình duyệt'),
+              ),
+            );
+            actions.add(
               FilledButton.tonal(
-                onPressed: () => UpdateService.instance.checkForUpdates(silent: false),
+                onPressed: () => UpdateService.instance.redownloadLatestApk(),
                 child: const Text('Thử lại'),
               ),
             );

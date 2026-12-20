@@ -32,6 +32,7 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
   late TextEditingController _footerCtrl;
   late TextEditingController _wifiCtrl;
   late TextEditingController _bankCtrl;
+  late TextEditingController _staffLabelCtrl;
   bool _printing = false;
 
   @override
@@ -46,6 +47,7 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
     _footerCtrl = TextEditingController(text: _s.receiptFooter)..addListener(_onTextChanged);
     _wifiCtrl = TextEditingController(text: _s.receiptWifiInfo)..addListener(_onTextChanged);
     _bankCtrl = TextEditingController(text: _s.receiptBankInfo)..addListener(_onTextChanged);
+    _staffLabelCtrl = TextEditingController(text: _s.receiptStaffCustomLabel)..addListener(_onTextChanged);
   }
 
   void _onTextChanged() {
@@ -62,6 +64,7 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
     _footerCtrl.dispose();
     _wifiCtrl.dispose();
     _bankCtrl.dispose();
+    _staffLabelCtrl.dispose();
     super.dispose();
   }
 
@@ -75,6 +78,7 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
       receiptFooter: _footerCtrl.text.trim(),
       receiptWifiInfo: _wifiCtrl.text.trim(),
       receiptBankInfo: _bankCtrl.text.trim(),
+      receiptStaffCustomLabel: _staffLabelCtrl.text.trim().isEmpty ? 'Phí dịch vụ' : _staffLabelCtrl.text.trim(),
     );
   }
 
@@ -319,13 +323,42 @@ class _ReceiptTemplateScreenState extends State<ReceiptTemplateScreen> {
                 value: _s.receiptShowCheckInOut,
                 onChanged: (v) => setState(() => _s = _s.copyWith(receiptShowCheckInOut: v)),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text('Hiển thị chi tiết giờ từng nhân viên', style: TextStyle(fontSize: 13.5)),
-                value: _s.showStaffDetailOnReceipt,
-                onChanged: (v) => setState(() => _s = _s.copyWith(showStaffDetailOnReceipt: v)),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                value: const ['detail', 'summary', 'merge_room', 'merge_surcharge'].contains(_s.receiptStaffDisplayMode)
+                    ? _s.receiptStaffDisplayMode
+                    : 'detail',
+                decoration: const InputDecoration(
+                  labelText: 'Hiển thị mục Nhân viên trên hóa đơn (chế độ tế nhị)',
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'detail', child: Text('Chi tiết tên & giờ từng nhân viên')),
+                  DropdownMenuItem(value: 'summary', child: Text('Gộp 1 dòng tế nhị (ẩn tên & giờ)')),
+                  DropdownMenuItem(value: 'merge_room', child: Text('Gộp chung vào Tiền phòng (ẩn hoàn toàn)')),
+                  DropdownMenuItem(value: 'merge_surcharge', child: Text('Gộp vào Phụ thu cuối hóa đơn')),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _s = _s.copyWith(
+                          receiptStaffDisplayMode: v,
+                          showStaffDetailOnReceipt: v == 'detail',
+                        ));
+                  }
+                },
               ),
+              if (_s.receiptStaffDisplayMode == 'summary' || _s.receiptStaffDisplayMode == 'merge_surcharge') ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _staffLabelCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên hiển thị thay thế trên hóa đơn',
+                    hintText: 'VD: Phí dịch vụ, Dịch vụ phòng, Phụ thu VIP',
+                    isDense: true,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,

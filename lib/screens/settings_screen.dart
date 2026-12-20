@@ -1146,13 +1146,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _s.printAsciiOnly,
                 onChanged: (v) => setState(() => _s = _s.copyWith(printAsciiOnly: v)),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text('Hiển thị chi tiết giờ từng nhân viên', style: TextStyle(fontSize: 13.5)),
-                value: _s.showStaffDetailOnReceipt,
-                onChanged: (v) => setState(() => _s = _s.copyWith(showStaffDetailOnReceipt: v)),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                value: const ['detail', 'summary', 'merge_room', 'merge_surcharge'].contains(_s.receiptStaffDisplayMode)
+                    ? _s.receiptStaffDisplayMode
+                    : 'detail',
+                decoration: const InputDecoration(
+                  labelText: 'Hiển thị mục Nhân viên trên hóa đơn',
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'detail', child: Text('Chi tiết tên & giờ từng NV')),
+                  DropdownMenuItem(value: 'summary', child: Text('Gộp 1 dòng tế nhị (Phí dịch vụ)')),
+                  DropdownMenuItem(value: 'merge_room', child: Text('Gộp chung vào Tiền phòng (ẩn hoàn toàn)')),
+                  DropdownMenuItem(value: 'merge_surcharge', child: Text('Gộp vào Phụ thu cuối hóa đơn')),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _s = _s.copyWith(
+                          receiptStaffDisplayMode: v,
+                          showStaffDetailOnReceipt: v == 'detail',
+                        ));
+                  }
+                },
               ),
+              const SizedBox(height: 4),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,

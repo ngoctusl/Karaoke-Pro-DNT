@@ -47,6 +47,7 @@ class UpdateState {
     String? latestVersion,
     String? releaseNotes,
     String? apkFilePath,
+    bool clearApkFilePath = false,
     double? progress,
     String? errorMessage,
     bool? isForcedLocked,
@@ -55,7 +56,7 @@ class UpdateState {
       status: status ?? this.status,
       latestVersion: latestVersion ?? this.latestVersion,
       releaseNotes: releaseNotes ?? this.releaseNotes,
-      apkFilePath: apkFilePath ?? this.apkFilePath,
+      apkFilePath: clearApkFilePath ? null : (apkFilePath ?? this.apkFilePath),
       progress: progress ?? this.progress,
       errorMessage: errorMessage,
       isForcedLocked: isForcedLocked ?? this.isForcedLocked,
@@ -78,6 +79,7 @@ class UpdateService {
   static const String _prefForcedNotes = 'forced_update_notes';
   static const String _prefForcedApk = 'forced_update_apk_path';
   static const String _prefForcedUrl = 'forced_update_url';
+  static const int _minValidApkBytes = 1024 * 1024; // 1 MB minimum for valid Flutter APK
 
   final ValueNotifier<UpdateState> state = ValueNotifier(const UpdateState());
   final ValueNotifier<bool> isLocked = ValueNotifier(false);
@@ -85,6 +87,40 @@ class UpdateService {
   String? _pendingDownloadUrl;
   String? _lastNotifiedVersion;
   String? _lastEtag;
+
+  HttpClient? _activeDownloadClient;
+  int _downloadGeneration = 0;
+
+  /// Validates that [file] exists, is at least 1 MB, and begins with the ZIP/APK
+  /// magic header (`PK\x03\x04`) so truncated or HTML error responses are rejected.
+  Future<bool> _isValidApkFile(File file) async {
+    try {
+      if (!await file.exists()) return false;
+      final len = await file.length();
+      if (len < _minValidApkBytes) return false;
+      final raf = await file.open();
+      try {
+        final header = await raf.read(4);
+        if (header.length < 4) return false;
+        return header[0] == 0x50 &&
+            header[1] == 0x4B &&
+            header[2] == 0x03 &&
+            header[3] == 0x04;
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _safeDeleteFile(File file) async {
+    try {
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+  }
 
   /// Loads any previously detected mandatory update from disk so the app stays
   /// locked even if the user disables internet or restarts the app without installing.
@@ -105,7 +141,7 @@ class UpdateService {
 
     if (savedApk != null && savedApk.isNotEmpty) {
       final f = File(savedApk);
-      if (await f.exists() && await f.length() > 100000) {
+      if (await _isValidApkFile(f)) {
         state.value = UpdateState(
           status: UpdateStatus.readyToInstall,
           latestVersion: savedVer,
@@ -115,10 +151,14 @@ class UpdateService {
           isForcedLocked: true,
         );
         return;
+      } else {
+        // Corrupt or incomplete APK from an earlier failed download — delete it!
+        await _safeDeleteFile(f);
+        await prefs.remove(_prefForcedApk);
       }
     }
 
-    // Update was detected previously, APK not yet downloaded (or deleted): stay locked!
+    // Update was detected previously, APK not yet downloaded (or corrupt/deleted): stay locked!
     state.value = UpdateState(
       status: UpdateStatus.available,
       latestVersion: savedVer,
@@ -153,7 +193,7 @@ class UpdateService {
     _pollTimer?.cancel();
     // Immediate check on launch
     checkForUpdates(silent: true);
-    // Poll every 5 minutes
+    // Poll every 10 minutes
     _pollTimer = Timer.periodic(const Duration(minutes: 10), (_) {
       checkForUpdates(silent: true);
     });
@@ -162,6 +202,76 @@ class UpdateService {
   void stopBackgroundPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
+  }
+
+  /// Immediately aborts any in-flight APK download so the user is never stuck.
+  void cancelDownload() {
+    _downloadGeneration++;
+    try {
+      _activeDownloadClient?.close(force: true);
+    } catch (_) {}
+    _activeDownloadClient = null;
+    if (state.value.status == UpdateStatus.downloading ||
+        state.value.status == UpdateStatus.checking) {
+      state.value = state.value.copyWith(
+        status: UpdateStatus.error,
+        progress: 0.0,
+        errorMessage: 'Đã hủy tải bản cập nhật. Bấm "Tải lại bản cập nhật" hoặc tải qua trình duyệt.',
+        isForcedLocked: state.value.isForcedLocked,
+      );
+    }
+  }
+
+  /// Deletes any cached/corrupt APK, refreshes the latest release URL, and downloads cleanly.
+  Future<void> redownloadLatestApk() async {
+    _downloadGeneration++;
+    try {
+      _activeDownloadClient?.close(force: true);
+    } catch (_) {}
+    _activeDownloadClient = null;
+
+    final existingPath = state.value.apkFilePath;
+    if (existingPath != null && existingPath.isNotEmpty) {
+      await _safeDeleteFile(File(existingPath));
+      await _safeDeleteFile(File('$existingPath.part'));
+    }
+    final ver = state.value.latestVersion;
+    if (ver != null && ver.isNotEmpty) {
+      final target = await _targetApkFile(ver);
+      await _safeDeleteFile(target);
+      await _safeDeleteFile(File('${target.path}.part'));
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefForcedApk);
+    _pendingDownloadUrl = null;
+    _lastEtag = null;
+
+    state.value = state.value.copyWith(
+      status: UpdateStatus.checking,
+      clearApkFilePath: true,
+      progress: 0.0,
+      errorMessage: null,
+      isForcedLocked: state.value.isForcedLocked,
+    );
+
+    await checkForUpdates(silent: false);
+  }
+
+  /// Opens the direct APK URL (or GitHub Releases latest page) in the system browser
+  /// as an always-available escape hatch if in-app download or install fails.
+  Future<void> openDownloadInBrowser() async {
+    final fallbackUrl = 'https://github.com/$kDefaultGitHubRepo/releases/latest';
+    final url = (_pendingDownloadUrl != null && _pendingDownloadUrl!.startsWith('https://'))
+        ? _pendingDownloadUrl!
+        : fallbackUrl;
+    try {
+      await NativeBridge.openExternalUrl(url);
+    } catch (_) {
+      try {
+        await NativeBridge.openExternalUrl(fallbackUrl);
+      } catch (_) {}
+    }
   }
 
   List<int> _parseSemver(String raw) {
@@ -202,12 +312,12 @@ class UpdateService {
   Future<Map<String, String>?> _fetchLatestReleaseViaWebFallback(HttpClient client) async {
     try {
       final latestUri = Uri.parse('https://github.com/$kDefaultGitHubRepo/releases/latest');
-      final req = await client.getUrl(latestUri);
+      final req = await client.getUrl(latestUri).timeout(const Duration(seconds: 12));
       req.followRedirects = false;
       req.headers.set('User-Agent', 'Mozilla/5.0 (Android; KaraokeProDNT/$kAppVersion)');
-      final resp = await req.close();
+      final resp = await req.close().timeout(const Duration(seconds: 12));
       final loc = resp.headers.value(HttpHeaders.locationHeader) ?? '';
-      await resp.drain<void>();
+      await resp.drain<void>().timeout(const Duration(seconds: 8));
 
       final tagMatch = RegExp(r'/releases/tag/([^/?#]+)').firstMatch(loc);
       if (tagMatch == null) return null;
@@ -217,14 +327,14 @@ class UpdateService {
       final assetsUri = Uri.parse(
         'https://github.com/$kDefaultGitHubRepo/releases/expanded_assets/${Uri.encodeComponent(tag)}',
       );
-      final aReq = await client.getUrl(assetsUri);
+      final aReq = await client.getUrl(assetsUri).timeout(const Duration(seconds: 12));
       aReq.headers.set('User-Agent', 'Mozilla/5.0 (Android; KaraokeProDNT/$kAppVersion)');
-      final aResp = await aReq.close();
+      final aResp = await aReq.close().timeout(const Duration(seconds: 12));
       if (aResp.statusCode != 200) {
-        await aResp.drain<void>();
+        await aResp.drain<void>().timeout(const Duration(seconds: 8));
         return null;
       }
-      final html = await utf8.decodeStream(aResp);
+      final html = await utf8.decodeStream(aResp).timeout(const Duration(seconds: 15));
       final apkMatch = RegExp(r'href="(/[^"]+/releases/download/[^"]+\.apk)"').firstMatch(html);
       if (apkMatch == null) return null;
       final apkUrl = 'https://github.com${apkMatch.group(1)!}';
@@ -246,27 +356,27 @@ class UpdateService {
       state.value = state.value.copyWith(status: UpdateStatus.checking, errorMessage: null);
     }
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
     try {
       String tagName = '';
       String notes = '';
       String? apkUrl;
 
       final uri = Uri.parse('https://api.github.com/repos/$kDefaultGitHubRepo/releases/latest');
-      final req = await client.getUrl(uri);
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 12));
       req.headers.set('Accept', 'application/vnd.github+json');
       req.headers.set('User-Agent', 'KaraokeProDNT/$kAppVersion');
       if (_lastEtag != null && _lastEtag!.isNotEmpty && silent) {
         req.headers.set('If-None-Match', _lastEtag!);
       }
 
-      final resp = await req.close();
+      final resp = await req.close().timeout(const Duration(seconds: 12));
       if (resp.statusCode == 304) {
-        await resp.drain<void>();
+        await resp.drain<void>().timeout(const Duration(seconds: 8));
         return;
       }
       if (resp.statusCode == 404) {
-        await resp.drain<void>();
+        await resp.drain<void>().timeout(const Duration(seconds: 8));
         if (!silent && !wasLocked) {
           state.value = const UpdateState(
             status: UpdateStatus.upToDate,
@@ -279,7 +389,7 @@ class UpdateService {
       if (resp.statusCode == 200) {
         final etag = resp.headers.value('etag');
         if (etag != null && etag.isNotEmpty) _lastEtag = etag;
-        final bodyText = await utf8.decodeStream(resp);
+        final bodyText = await utf8.decodeStream(resp).timeout(const Duration(seconds: 15));
         final data = jsonDecode(bodyText) as Map<String, dynamic>;
         tagName = (data['tag_name'] ?? '').toString();
         notes = (data['body'] ?? '').toString().trim();
@@ -293,14 +403,14 @@ class UpdateService {
           }
         }
       } else {
-        await resp.drain<void>();
+        await resp.drain<void>().timeout(const Duration(seconds: 8));
         // Fallback directly to github.com/releases/latest (no API 403/429 rate limit!)
         final fallback = await _fetchLatestReleaseViaWebFallback(client);
         if (fallback == null) {
           if (!silent || wasLocked) {
             state.value = state.value.copyWith(
-              status: wasLocked ? UpdateStatus.available : UpdateStatus.error,
-              errorMessage: 'Không kiểm tra được máy chủ (mã ${resp.statusCode}). Vui lòng kiểm tra mạng.',
+              status: UpdateStatus.error,
+              errorMessage: 'Không kiểm tra được máy chủ (mã ${resp.statusCode}). Vui lòng thử lại hoặc tải qua trình duyệt.',
               isForcedLocked: wasLocked,
             );
           }
@@ -314,6 +424,13 @@ class UpdateService {
       if (tagName.isEmpty || !_isNewer(tagName) || apkUrl == null || apkUrl.isEmpty) {
         if (!wasLocked) {
           state.value = const UpdateState(status: UpdateStatus.upToDate);
+        } else {
+          // Was locked, but no valid APK URL returned for latest release
+          state.value = state.value.copyWith(
+            status: UpdateStatus.error,
+            errorMessage: 'Chưa tìm thấy tệp APK trên máy chủ. Hãy bấm Thử lại hoặc Tải qua trình duyệt.',
+            isForcedLocked: true,
+          );
         }
         return;
       }
@@ -329,7 +446,7 @@ class UpdateService {
       );
 
       final existingFile = await _targetApkFile(cleanVer);
-      if (await existingFile.exists() && await existingFile.length() > 100000) {
+      if (await _isValidApkFile(existingFile)) {
         await _saveForcedLock(
           version: cleanVer,
           notes: notes,
@@ -345,6 +462,8 @@ class UpdateService {
           isForcedLocked: true,
         );
         return;
+      } else {
+        await _safeDeleteFile(existingFile);
       }
 
       state.value = UpdateState(
@@ -358,14 +477,15 @@ class UpdateService {
       await downloadLatestApk();
     } catch (_) {
       if (wasLocked) {
-        // Keep locked when offline! If APK is already downloaded, keep readyToInstall; else show offline message.
+        // Keep locked when offline! If valid APK is already downloaded, keep readyToInstall; else show offline message.
         final apk = state.value.apkFilePath;
-        final hasLocalApk = apk != null && apk.isNotEmpty && await File(apk).exists();
+        final hasLocalApk = apk != null && apk.isNotEmpty && await _isValidApkFile(File(apk));
         state.value = state.value.copyWith(
           status: hasLocalApk ? UpdateStatus.readyToInstall : UpdateStatus.error,
+          clearApkFilePath: !hasLocalApk,
           errorMessage: hasLocalApk
               ? null
-              : 'Mất kết nối mạng. Vui lòng bật Wi-Fi hoặc 4G/5G để tải bản buộc cập nhật.',
+              : 'Mất kết nối mạng hoặc quá thời gian chờ. Vui lòng kiểm tra Wi-Fi/4G rồi bấm Tải lại.',
           isForcedLocked: true,
         );
       } else if (!silent) {
@@ -392,10 +512,17 @@ class UpdateService {
   Future<void> downloadLatestApk() async {
     final url = _pendingDownloadUrl;
     final ver = state.value.latestVersion;
-    if (url == null || ver == null) {
+    if (url == null || url.isEmpty || ver == null || ver.isEmpty) {
       await checkForUpdates(silent: false);
       return;
     }
+
+    // Cancel any previous hung download before starting a fresh one
+    _downloadGeneration++;
+    final gen = _downloadGeneration;
+    try {
+      _activeDownloadClient?.close(force: true);
+    } catch (_) {}
 
     state.value = state.value.copyWith(
       status: UpdateStatus.downloading,
@@ -404,28 +531,46 @@ class UpdateService {
       isForcedLocked: true,
     );
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    _activeDownloadClient = client;
+
+    File? partFile;
+    IOSink? sink;
+
     try {
-      final req = await client.getUrl(Uri.parse(url));
+      final req = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 20));
       req.headers.set('User-Agent', 'KaraokeProDNT/$kAppVersion');
-      final resp = await req.close();
+      final resp = await req.close().timeout(const Duration(seconds: 20));
+
+      if (gen != _downloadGeneration) return;
+
       if (resp.statusCode != 200) {
+        await resp.drain<void>().timeout(const Duration(seconds: 5), onTimeout: () {});
         state.value = state.value.copyWith(
           status: UpdateStatus.error,
-          errorMessage: 'Tải bản cập nhật thất bại (mã ${resp.statusCode}). Vui lòng thử lại.',
+          progress: 0.0,
+          errorMessage: 'Tải bản cập nhật thất bại (mã ${resp.statusCode}). Vui lòng bấm Tải lại hoặc tải qua trình duyệt.',
           isForcedLocked: true,
         );
         return;
       }
 
-      final file = await _targetApkFile(ver);
-      final sink = file.openWrite();
+      final targetFile = await _targetApkFile(ver);
+      partFile = File('${targetFile.path}.part');
+      await _safeDeleteFile(partFile);
+
+      sink = partFile.openWrite();
       final totalBytes = resp.contentLength;
       int received = 0;
 
       int lastPct = -1;
       int lastEmitMs = 0;
-      await for (final chunk in resp) {
+
+      // Per-chunk 25s idle timeout guarantees the stream can NEVER hang indefinitely.
+      await for (final chunk in resp.timeout(const Duration(seconds: 25))) {
+        if (gen != _downloadGeneration) {
+          break;
+        }
         sink.add(chunk);
         received += chunk.length;
         if (totalBytes > 0) {
@@ -443,19 +588,40 @@ class UpdateService {
           }
         }
       }
+
       await sink.flush();
       await sink.close();
+      sink = null;
+
+      if (gen != _downloadGeneration) {
+        await _safeDeleteFile(partFile);
+        return;
+      }
+
+      // Verify full download length & valid APK/ZIP magic header before accepting!
+      if (totalBytes > 0 && received < totalBytes) {
+        await _safeDeleteFile(partFile);
+        throw const FormatException('Tệp tải về bị đứt giữa chừng (chưa đủ dung lượng).');
+      }
+      if (!await _isValidApkFile(partFile)) {
+        await _safeDeleteFile(partFile);
+        throw const FormatException('Gói APK tải về bị lỗi định dạng.');
+      }
+
+      await _safeDeleteFile(targetFile);
+      await partFile.rename(targetFile.path);
+      partFile = null;
 
       await _saveForcedLock(
         version: ver,
         notes: state.value.releaseNotes ?? '',
         downloadUrl: url,
-        apkPath: file.path,
+        apkPath: targetFile.path,
       );
 
       state.value = state.value.copyWith(
         status: UpdateStatus.readyToInstall,
-        apkFilePath: file.path,
+        apkFilePath: targetFile.path,
         progress: 1.0,
         errorMessage: null,
         isForcedLocked: true,
@@ -469,21 +635,64 @@ class UpdateService {
           body: 'Bản mới đã tải xong. Hãy cài đặt ngay để tiếp tục sử dụng ứng dụng.',
         );
       }
-    } catch (_) {
+    } on TimeoutException {
+      if (partFile != null) await _safeDeleteFile(partFile);
+      if (gen != _downloadGeneration) return;
       state.value = state.value.copyWith(
         status: UpdateStatus.error,
-        errorMessage: 'Không thể tải bản cập nhật (mất kết nối mạng). Hãy bật mạng và bấm Thử lại.',
+        progress: 0.0,
+        errorMessage: 'Kết nối tải quá chậm hoặc bị đứng giữa chừng. Vui lòng bấm Tải lại hoặc tải qua trình duyệt.',
+        isForcedLocked: true,
+      );
+    } on FormatException catch (e) {
+      if (partFile != null) await _safeDeleteFile(partFile);
+      if (gen != _downloadGeneration) return;
+      state.value = state.value.copyWith(
+        status: UpdateStatus.error,
+        progress: 0.0,
+        errorMessage: '${e.message} Vui lòng bấm Tải lại hoặc tải qua trình duyệt.',
+        isForcedLocked: true,
+      );
+    } catch (_) {
+      if (partFile != null) await _safeDeleteFile(partFile);
+      if (gen != _downloadGeneration) return;
+      state.value = state.value.copyWith(
+        status: UpdateStatus.error,
+        progress: 0.0,
+        errorMessage: 'Không thể tải bản cập nhật (lỗi mạng). Hãy bật Wi-Fi/4G rồi bấm Tải lại hoặc tải qua trình duyệt.',
         isForcedLocked: true,
       );
     } finally {
+      if (sink != null) {
+        try {
+          await sink.close();
+        } catch (_) {}
+      }
+      if (_activeDownloadClient == client) {
+        _activeDownloadClient = null;
+      }
       client.close(force: true);
     }
   }
 
   Future<String> installReadyApk() async {
     final path = state.value.apkFilePath;
-    if (path == null || path.isEmpty || !await File(path).exists()) {
+    if (path == null || path.isEmpty) {
       return 'MISSING';
+    }
+    final file = File(path);
+    if (!await _isValidApkFile(file)) {
+      await _safeDeleteFile(file);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefForcedApk);
+      state.value = state.value.copyWith(
+        status: UpdateStatus.error,
+        clearApkFilePath: true,
+        progress: 0.0,
+        errorMessage: 'Gói APK đã tải bị lỗi hoặc hỏng. Đang xóa gói cũ để tải lại...',
+        isForcedLocked: state.value.isForcedLocked,
+      );
+      return 'CORRUPT';
     }
     return NativeBridge.installApk(path);
   }

@@ -40,6 +40,23 @@ class PrinterService {
     return '$truncatedLeft${' ' * pad}$r';
   }
 
+  String _effectiveStaffMode(AppSettings settings) {
+    switch (settings.receiptStaffDisplayMode) {
+      case 'detail':
+      case 'summary':
+      case 'merge_room':
+      case 'merge_surcharge':
+        return settings.receiptStaffDisplayMode;
+      default:
+        return settings.showStaffDetailOnReceipt ? 'detail' : 'summary';
+    }
+  }
+
+  String _staffCustomLabel(AppSettings settings) {
+    final label = settings.receiptStaffCustomLabel.trim();
+    return label.isEmpty ? 'Phí dịch vụ' : label;
+  }
+
   String _centerText(String text, int width) {
     final t = text.trim();
     if (t.length >= width) return t;
@@ -86,19 +103,25 @@ class PrinterService {
     buf.writeln(s('Thời lượng: ${formatMinutesVi(inv.durationMinutes)}'));
     buf.writeln(sep);
 
+    final staffMode = _effectiveStaffMode(settings);
+    final staffLabel = _staffCustomLabel(settings);
+    final showStaffSection = inv.staffItems.isNotEmpty && (staffMode == 'detail' || staffMode == 'summary');
+    final displayRoomTotal = staffMode == 'merge_room' ? (inv.roomTotal + inv.staffTotal) : inv.roomTotal;
+    final displaySurcharge = staffMode == 'merge_surcharge' ? (inv.surcharge + inv.staffTotal) : inv.surcharge;
+
     // 1. Room charge
     buf.writeln(s('1. TIỀN PHÒNG'));
     buf.writeln(_padTwoCols(
       s('${inv.roomName} (${formatMinutesVi(inv.durationMinutes)})'),
-      s(formatVnd(inv.roomTotal)),
+      s(formatVnd(displayRoomTotal)),
       cols,
     ));
 
-    // 2. Staff charges
-    if (inv.staffItems.isNotEmpty) {
+    // 2. Staff / Service charges (respecting discreet display mode)
+    if (showStaffSection) {
       buf.writeln(sep);
-      buf.writeln(s('2. PHỤC VỤ / NHÂN VIÊN'));
-      if (settings.showStaffDetailOnReceipt) {
+      if (staffMode == 'detail') {
+        buf.writeln(s('2. PHỤC VỤ / NHÂN VIÊN'));
         for (final st in inv.staffItems) {
           buf.writeln(s(st.staffName));
           buf.writeln(_padTwoCols(
@@ -108,18 +131,20 @@ class PrinterService {
           ));
         }
       } else {
+        buf.writeln(s('2. ${staffLabel.toUpperCase()}'));
         buf.writeln(_padTwoCols(
-          s('Phí phục vụ (${inv.staffItems.length} lượt)'),
+          s(staffLabel),
           s(formatVnd(inv.staffTotal)),
           cols,
         ));
       }
     }
 
-    // 3. Food & drinks
+    // 3. Food & drinks (auto-numbered 2 or 3)
     if (inv.consumedItems.isNotEmpty) {
+      final foodNum = showStaffSection ? 3 : 2;
       buf.writeln(sep);
-      buf.writeln(s('3. ĐỒ ĂN / ĐỒ UỐNG'));
+      buf.writeln(s('$foodNum. ĐỒ ĂN / ĐỒ UỐNG'));
       for (final it in inv.consumedItems) {
         buf.writeln(s(it.itemName));
         buf.writeln(_padTwoCols(
@@ -132,9 +157,10 @@ class PrinterService {
 
     buf.writeln(dblSep);
     if (settings.receiptShowSubtotalBreakdown) {
-      buf.writeln(_padTwoCols(s('Tiền phòng:'), s(formatVnd(inv.roomTotal)), cols));
-      if (inv.staffTotal > 0) {
-        buf.writeln(_padTwoCols(s('Tiền nhân viên:'), s(formatVnd(inv.staffTotal)), cols));
+      buf.writeln(_padTwoCols(s('Tiền phòng:'), s(formatVnd(displayRoomTotal)), cols));
+      if (inv.staffTotal > 0 && showStaffSection) {
+        final subLabel = staffMode == 'detail' ? 'Tiền nhân viên:' : '$staffLabel:';
+        buf.writeln(_padTwoCols(s(subLabel), s(formatVnd(inv.staffTotal)), cols));
       }
       if (inv.itemsTotal > 0) {
         buf.writeln(_padTwoCols(s('Tiền đồ ăn/uống:'), s(formatVnd(inv.itemsTotal)), cols));
@@ -143,10 +169,14 @@ class PrinterService {
     if (inv.discount > 0) {
       buf.writeln(_padTwoCols(s('Giảm giá:'), s('-${formatVnd(inv.discount)}'), cols));
     }
-    if (inv.surcharge > 0) {
-      buf.writeln(_padTwoCols(s('Phụ thu:'), s('+${formatVnd(inv.surcharge)}'), cols));
+    if (displaySurcharge > 0) {
+      final surLabel = (staffMode == 'merge_surcharge' && inv.surcharge <= 0) ? '$staffLabel:' : 'Phụ thu:';
+      final surVal = (staffMode == 'merge_surcharge' && inv.surcharge <= 0)
+          ? formatVnd(displaySurcharge)
+          : '+${formatVnd(displaySurcharge)}';
+      buf.writeln(_padTwoCols(s(surLabel), s(surVal), cols));
     }
-    if (settings.receiptShowSubtotalBreakdown || inv.discount > 0 || inv.surcharge > 0) {
+    if (settings.receiptShowSubtotalBreakdown || inv.discount > 0 || displaySurcharge > 0) {
       buf.writeln(sep);
     }
     buf.writeln(_padTwoCols(s('TỔNG CỘNG:'), s(formatVnd(inv.grandTotal)), cols));
@@ -231,21 +261,31 @@ class PrinterService {
     line('Gio   : ${formatMinutesVi(inv.durationMinutes)}');
     line(sep);
 
+    final staffMode = _effectiveStaffMode(settings);
+    final staffLabel = _staffCustomLabel(settings);
+    final showStaffSection = inv.staffItems.isNotEmpty && (staffMode == 'detail' || staffMode == 'summary');
+    final displayRoomTotal = staffMode == 'merge_room' ? (inv.roomTotal + inv.staffTotal) : inv.roomTotal;
+    final displaySurcharge = staffMode == 'merge_surcharge' ? (inv.surcharge + inv.staffTotal) : inv.surcharge;
+
     raw([0x1B, 0x45, 0x01]);
     line('1. TIEN PHONG');
     raw([0x1B, 0x45, 0x00]);
     line(_padTwoCols(
       _sanitize('${inv.roomName} (${formatMinutesVi(inv.durationMinutes)})', settings.printAsciiOnly),
-      _sanitize(formatVnd(inv.roomTotal), settings.printAsciiOnly),
+      _sanitize(formatVnd(displayRoomTotal), settings.printAsciiOnly),
       cols,
     ));
 
-    if (inv.staffItems.isNotEmpty) {
+    if (showStaffSection) {
       line(sep);
       raw([0x1B, 0x45, 0x01]);
-      line('2. NHAN VIEN PHUC VU');
+      if (staffMode == 'detail') {
+        line('2. NHAN VIEN PHUC VU');
+      } else {
+        line('2. ${staffLabel.toUpperCase()}');
+      }
       raw([0x1B, 0x45, 0x00]);
-      if (settings.showStaffDetailOnReceipt) {
+      if (staffMode == 'detail') {
         for (final st in inv.staffItems) {
           line(st.staffName);
           line(_padTwoCols(
@@ -256,7 +296,7 @@ class PrinterService {
         }
       } else {
         line(_padTwoCols(
-          _sanitize('Phuc vu (${inv.staffItems.length} luot)', settings.printAsciiOnly),
+          _sanitize(staffLabel, settings.printAsciiOnly),
           _sanitize(formatVnd(inv.staffTotal), settings.printAsciiOnly),
           cols,
         ));
@@ -264,9 +304,10 @@ class PrinterService {
     }
 
     if (inv.consumedItems.isNotEmpty) {
+      final foodNum = showStaffSection ? 3 : 2;
       line(sep);
       raw([0x1B, 0x45, 0x01]);
-      line('3. DO AN / DO UONG');
+      line('$foodNum. DO AN / DO UONG');
       raw([0x1B, 0x45, 0x00]);
       for (final it in inv.consumedItems) {
         line(it.itemName);
@@ -280,9 +321,10 @@ class PrinterService {
 
     line(dblSep);
     if (settings.receiptShowSubtotalBreakdown) {
-      line(_padTwoCols('Tien phong:', _sanitize(formatVnd(inv.roomTotal), settings.printAsciiOnly), cols));
-      if (inv.staffTotal > 0) {
-        line(_padTwoCols('Tien nhan vien:', _sanitize(formatVnd(inv.staffTotal), settings.printAsciiOnly), cols));
+      line(_padTwoCols('Tien phong:', _sanitize(formatVnd(displayRoomTotal), settings.printAsciiOnly), cols));
+      if (inv.staffTotal > 0 && showStaffSection) {
+        final subLabel = staffMode == 'detail' ? 'Tien nhan vien:' : '${_sanitize(staffLabel, settings.printAsciiOnly)}:';
+        line(_padTwoCols(subLabel, _sanitize(formatVnd(inv.staffTotal), settings.printAsciiOnly), cols));
       }
       if (inv.itemsTotal > 0) {
         line(_padTwoCols('Tien do an/uong:', _sanitize(formatVnd(inv.itemsTotal), settings.printAsciiOnly), cols));
@@ -291,10 +333,16 @@ class PrinterService {
     if (inv.discount > 0) {
       line(_padTwoCols('Giam gia:', _sanitize('-${formatVnd(inv.discount)}', settings.printAsciiOnly), cols));
     }
-    if (inv.surcharge > 0) {
-      line(_padTwoCols('Phu thu:', _sanitize('+${formatVnd(inv.surcharge)}', settings.printAsciiOnly), cols));
+    if (displaySurcharge > 0) {
+      final surLabel = (staffMode == 'merge_surcharge' && inv.surcharge <= 0)
+          ? '${_sanitize(staffLabel, settings.printAsciiOnly)}:'
+          : 'Phu thu:';
+      final surVal = (staffMode == 'merge_surcharge' && inv.surcharge <= 0)
+          ? _sanitize(formatVnd(displaySurcharge), settings.printAsciiOnly)
+          : _sanitize('+${formatVnd(displaySurcharge)}', settings.printAsciiOnly);
+      line(_padTwoCols(surLabel, surVal, cols));
     }
-    if (settings.receiptShowSubtotalBreakdown || inv.discount > 0 || inv.surcharge > 0) {
+    if (settings.receiptShowSubtotalBreakdown || inv.discount > 0 || displaySurcharge > 0) {
       line(sep);
     }
 

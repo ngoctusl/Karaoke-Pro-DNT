@@ -48,6 +48,9 @@ class SettingsService {
       printerLanPort: p.getInt('printer_lan_port') ?? 9100,
       printAsciiOnly: p.getBool('print_ascii_only') ?? true,
       showStaffDetailOnReceipt: p.getBool('show_staff_detail') ?? true,
+      receiptStaffDisplayMode: p.getString('receipt_staff_display_mode') ??
+          ((p.getBool('show_staff_detail') ?? true) ? 'detail' : 'summary'),
+      receiptStaffCustomLabel: p.getString('receipt_staff_custom_label') ?? 'Phí dịch vụ',
       autoPromptPrintAfterCheckout: p.getBool('auto_prompt_print') ?? true,
       enableRoomOvertimeAlert: p.getBool('enable_room_overtime') ?? true,
       roomOvertimeMinutes: p.getInt('room_overtime_minutes') ?? 120,
@@ -94,7 +97,9 @@ class SettingsService {
     await p.setString('printer_lan_ip', s.printerLanIp);
     await p.setInt('printer_lan_port', s.printerLanPort);
     await p.setBool('print_ascii_only', s.printAsciiOnly);
-    await p.setBool('show_staff_detail', s.showStaffDetailOnReceipt);
+    await p.setBool('show_staff_detail', s.receiptStaffDisplayMode == 'detail');
+    await p.setString('receipt_staff_display_mode', s.receiptStaffDisplayMode);
+    await p.setString('receipt_staff_custom_label', s.receiptStaffCustomLabel);
     await p.setBool('auto_prompt_print', s.autoPromptPrintAfterCheckout);
     await p.setBool('enable_room_overtime', s.enableRoomOvertimeAlert);
     await p.setInt('room_overtime_minutes', s.roomOvertimeMinutes);
@@ -134,7 +139,9 @@ class SettingsService {
         'receipt_copies': _current.receiptCopies,
         'paper_width_mm': _current.paperWidthMm,
         'print_ascii_only': _current.printAsciiOnly,
-        'show_staff_detail': _current.showStaffDetailOnReceipt,
+        'show_staff_detail': _current.receiptStaffDisplayMode == 'detail',
+        'receipt_staff_display_mode': _current.receiptStaffDisplayMode,
+        'receipt_staff_custom_label': _current.receiptStaffCustomLabel,
         'auto_prompt_print': _current.autoPromptPrintAfterCheckout,
         'enable_room_overtime': _current.enableRoomOvertimeAlert,
         'room_overtime_minutes': _current.roomOvertimeMinutes,
@@ -194,6 +201,14 @@ class SettingsService {
       printAsciiOnly: map['print_ascii_only'] is bool ? map['print_ascii_only'] as bool : _current.printAsciiOnly,
       showStaffDetailOnReceipt:
           map['show_staff_detail'] is bool ? map['show_staff_detail'] as bool : _current.showStaffDetailOnReceipt,
+      receiptStaffDisplayMode: map['receipt_staff_display_mode'] is String
+          ? map['receipt_staff_display_mode'] as String
+          : (map['show_staff_detail'] is bool
+              ? ((map['show_staff_detail'] as bool) ? 'detail' : 'summary')
+              : _current.receiptStaffDisplayMode),
+      receiptStaffCustomLabel: map['receipt_staff_custom_label'] is String
+          ? map['receipt_staff_custom_label'] as String
+          : _current.receiptStaffCustomLabel,
       autoPromptPrintAfterCheckout: map['auto_prompt_print'] is bool
           ? map['auto_prompt_print'] as bool
           : _current.autoPromptPrintAfterCheckout,

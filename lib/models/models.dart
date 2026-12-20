@@ -655,6 +655,8 @@ class AppSettings {
   final int printerLanPort;
   final bool printAsciiOnly;
   final bool showStaffDetailOnReceipt;
+  final String receiptStaffDisplayMode; // 'detail' | 'summary' | 'merge_room' | 'merge_surcharge'
+  final String receiptStaffCustomLabel;
   final bool autoPromptPrintAfterCheckout;
   final bool enableRoomOvertimeAlert;
   final int roomOvertimeMinutes;
@@ -695,6 +697,8 @@ class AppSettings {
     this.printerLanPort = 9100,
     this.printAsciiOnly = true,
     this.showStaffDetailOnReceipt = true,
+    this.receiptStaffDisplayMode = 'detail',
+    this.receiptStaffCustomLabel = 'Phí dịch vụ',
     this.autoPromptPrintAfterCheckout = true,
     this.enableRoomOvertimeAlert = true,
     this.roomOvertimeMinutes = 120,
@@ -736,6 +740,8 @@ class AppSettings {
     int? printerLanPort,
     bool? printAsciiOnly,
     bool? showStaffDetailOnReceipt,
+    String? receiptStaffDisplayMode,
+    String? receiptStaffCustomLabel,
     bool? autoPromptPrintAfterCheckout,
     bool? enableRoomOvertimeAlert,
     int? roomOvertimeMinutes,
@@ -776,6 +782,8 @@ class AppSettings {
       printerLanPort: printerLanPort ?? this.printerLanPort,
       printAsciiOnly: printAsciiOnly ?? this.printAsciiOnly,
       showStaffDetailOnReceipt: showStaffDetailOnReceipt ?? this.showStaffDetailOnReceipt,
+      receiptStaffDisplayMode: receiptStaffDisplayMode ?? this.receiptStaffDisplayMode,
+      receiptStaffCustomLabel: receiptStaffCustomLabel ?? this.receiptStaffCustomLabel,
       autoPromptPrintAfterCheckout: autoPromptPrintAfterCheckout ?? this.autoPromptPrintAfterCheckout,
       enableRoomOvertimeAlert: enableRoomOvertimeAlert ?? this.enableRoomOvertimeAlert,
       roomOvertimeMinutes: roomOvertimeMinutes ?? this.roomOvertimeMinutes,

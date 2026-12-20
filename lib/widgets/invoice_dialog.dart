@@ -24,6 +24,23 @@ class InvoicePreviewDialog extends StatefulWidget {
 
 class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
   bool _printing = false;
+  late String _staffMode;
+
+  @override
+  void initState() {
+    super.initState();
+    final cur = SettingsService.instance.current;
+    _staffMode = const ['detail', 'summary', 'merge_room', 'merge_surcharge'].contains(cur.receiptStaffDisplayMode)
+        ? cur.receiptStaffDisplayMode
+        : (cur.showStaffDetailOnReceipt ? 'detail' : 'summary');
+  }
+
+  AppSettings _effectiveSettings() {
+    return SettingsService.instance.current.copyWith(
+      receiptStaffDisplayMode: _staffMode,
+      showStaffDetailOnReceipt: _staffMode == 'detail',
+    );
+  }
 
   Future<void> _printThermal() async {
     if (!VipService.instance.state.value.isVip) {
@@ -37,7 +54,7 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
     try {
       await PrinterService.instance.printInvoice(
         widget.invoice,
-        SettingsService.instance.current,
+        _effectiveSettings(),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -66,19 +83,34 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
     }
     final text = PrinterService.instance.buildReceiptPlainText(
       widget.invoice,
-      SettingsService.instance.current,
+      _effectiveSettings(),
       asciiOnly: false,
     );
     await Share.share(text, subject: 'Hóa đơn ${widget.invoice.invoiceCode}');
   }
 
+  Widget _modeChip(String value, String label) {
+    return ChoiceChip(
+      label: Text(label, style: const TextStyle(fontSize: 11.5)),
+      selected: _staffMode == value,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      onSelected: (_) => setState(() => _staffMode = value),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final effSettings = _effectiveSettings();
     final receiptText = PrinterService.instance.buildReceiptPlainText(
       widget.invoice,
-      SettingsService.instance.current,
+      effSettings,
       asciiOnly: false,
     );
+    final customLabel = effSettings.receiptStaffCustomLabel.trim().isEmpty
+        ? 'Phí dịch vụ'
+        : effSettings.receiptStaffCustomLabel.trim();
+
     return AlertDialog(
       title: Row(
         children: [
@@ -95,20 +127,45 @@ class _InvoicePreviewDialogState extends State<InvoicePreviewDialog> {
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(140),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: SelectableText(
-              receiptText,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                height: 1.35,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.invoice.staffItems.isNotEmpty) ...[
+                const Text(
+                  'Hiển thị mục Nhân viên trên hóa đơn này:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _modeChip('detail', 'Chi tiết NV'),
+                    _modeChip('summary', customLabel),
+                    _modeChip('merge_room', 'Gộp tiền phòng'),
+                    _modeChip('merge_surcharge', 'Gộp phụ thu'),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(140),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: SelectableText(
+                  receiptText,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
