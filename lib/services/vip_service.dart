@@ -270,6 +270,9 @@ class VipService {
       final resp = await req.close();
       final body = await utf8.decodeStream(resp);
       final map = jsonDecode(body) as Map<String, dynamic>;
+      if (resp.statusCode == 404) {
+        throw Exception('Máy chủ Cloudflare Worker chưa có tính năng quản trị VIP (/api/admin/vip). Hãy dán tệp cloudflare/worker.js lên Cloudflare và bấm Deploy.');
+      }
       if (resp.statusCode != 200 || map['ok'] != true) {
         throw Exception(map['error'] ?? 'Lỗi máy chủ quản trị VIP (mã ${resp.statusCode}).');
       }

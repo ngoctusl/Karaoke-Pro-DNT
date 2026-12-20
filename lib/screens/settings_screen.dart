@@ -971,59 +971,128 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          // 6. Compact App Version & Zalo Contact Footer
+          // 6. Redesigned App Version & Zalo Contact Footer
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: const Color(0xFFE5E7EB)),
             ),
-            child: Row(
+            child: Column(
               children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Karaoke Pro - DNT • v$kAppVersion ($kAppBuildNumber)',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF111827)),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Ứng dụng luôn tự động cập nhật bản mới nhất',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
-                      ),
-                    ],
-                  ),
-                ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () {
-                    Clipboard.setData(const ClipboardData(text: '0345511996'));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Đã sao chép Zalo liên hệ: 0345511996')),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                Row(
+                  children: [
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                      child: Image.asset(
+                        'assets/icon/app_icon.png',
+                        width: 38,
+                        height: 38,
+                        fit: BoxFit.cover,
+                      ),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.chat_rounded, size: 15, color: Color(0xFF1D4ED8)),
-                        SizedBox(width: 5),
-                        Text(
-                          'Zalo: 0345511996',
-                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Karaoke Pro - DNT',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF111827),
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Tự động cập nhật bản mới nhất',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: const Text(
+                        'v$kAppVersion',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4F46E5),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
+                ),
+                const Divider(height: 20, color: Color(0xFFF3F4F6)),
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.support_agent_rounded, size: 19, color: Color(0xFF1D4ED8)),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Zalo hỗ trợ',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                          ),
+                          Text(
+                            '0345511996',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF111827),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Sao chép số Zalo',
+                      onPressed: () {
+                        Clipboard.setData(const ClipboardData(text: '0345511996'));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Đã sao chép số Zalo: 0345511996')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF4F46E5)),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        try {
+                          await NativeBridge.openExternalUrl('https://zalo.me/0345511996');
+                        } catch (_) {
+                          Clipboard.setData(const ClipboardData(text: '0345511996'));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Đã sao chép số Zalo: 0345511996')),
+                            );
+                          }
+                        }
+                      },
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: const Icon(Icons.chat_rounded, size: 16),
+                      label: const Text('Mở Zalo', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
                 ),
               ],
             ),
