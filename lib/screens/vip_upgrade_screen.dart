@@ -146,6 +146,8 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
       'ba': '${order.accountNumber}@mb',
       'am': order.amount.toString(),
       'tn': order.code,
+      if (order.accountName.trim().isNotEmpty) 'bn': order.accountName.trim(),
+      'url': 'https://karaoke-pro-vip.ngoctuk50.workers.dev',
     };
     return Uri.https('dl.vietqr.io', '/pay', params).toString();
   }
@@ -187,9 +189,10 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
   }
 
   Future<void> _openBankApp(VipOrder order, _BankAppOption bank) async {
-    // E-wallets (Viettel Money, MoMo, ZaloPay, VNPT Money, ShopeePay) are not supported
-    // by dl.vietqr.io Android deeplinks — save QR to Gallery and launch the wallet app directly!
-    if (bank.isWallet) {
+    // Only the 5 official VietQR Android Autofill banks (MB, VietinBank, BIDV, ACB, OCB)
+    // jump straight to the pre-filled transfer confirmation screen via dl.vietqr.io.
+    // All other banks & e-wallets save the VietQR image to Gallery and launch the app directly!
+    if (!bank.supportsAutofill) {
       await _openWalletWithSavedQr(order, bank);
       return;
     }
@@ -299,10 +302,14 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                             decoration: BoxDecoration(
-                              color: bank.isWallet ? const Color(0xFFF5F3FF) : const Color(0xFFF9FAFB),
+                              color: bank.supportsAutofill
+                                  ? const Color(0xFFECFDF5)
+                                  : (bank.isWallet ? const Color(0xFFF5F3FF) : const Color(0xFFF9FAFB)),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: bank.isWallet ? const Color(0xFFDDD6FE) : const Color(0xFFE5E7EB),
+                                color: bank.supportsAutofill
+                                    ? const Color(0xFFA7F3D0)
+                                    : (bank.isWallet ? const Color(0xFFDDD6FE) : const Color(0xFFE5E7EB)),
                               ),
                             ),
                             child: Column(
@@ -315,16 +322,23 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 13,
-                                    color: bank.isWallet ? const Color(0xFF5B21B6) : const Color(0xFF1F2937),
+                                    color: bank.supportsAutofill
+                                        ? const Color(0xFF065F46)
+                                        : (bank.isWallet ? const Color(0xFF5B21B6) : const Color(0xFF1F2937)),
                                   ),
                                 ),
                                 Text(
-                                  bank.isWallet ? 'Lưu QR & mở ví' : bank.name,
+                                  bank.supportsAutofill
+                                      ? 'Tự điền sẵn'
+                                      : (bank.isWallet ? 'Lưu QR & mở ví' : 'Lưu QR & mở app'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 10,
-                                    color: bank.isWallet ? const Color(0xFF7C3AED) : const Color(0xFF6B7280),
+                                    fontWeight: bank.supportsAutofill ? FontWeight.w700 : FontWeight.normal,
+                                    color: bank.supportsAutofill
+                                        ? const Color(0xFF059669)
+                                        : (bank.isWallet ? const Color(0xFF7C3AED) : const Color(0xFF6B7280)),
                                   ),
                                 ),
                               ],
@@ -937,6 +951,7 @@ class _BankAppOption {
   final String name;
   final List<String> packages;
   final bool isWallet;
+  final bool supportsAutofill;
 
   const _BankAppOption({
     required this.appId,
@@ -944,24 +959,27 @@ class _BankAppOption {
     required this.name,
     required this.packages,
     this.isWallet = false,
+    this.supportsAutofill = false,
   });
 }
 
 const List<_BankAppOption> _kBankAppOptions = [
-  _BankAppOption(appId: 'mb', shortName: 'MB', name: 'MB Bank', packages: ['com.mbmobile']),
+  // 5 official VietQR Android Autofill banks (jump straight to pre-filled transfer confirmation)
+  _BankAppOption(appId: 'mb', shortName: 'MB', name: 'MB Bank', packages: ['com.mbmobile'], supportsAutofill: true),
+  _BankAppOption(appId: 'bidv', shortName: 'BIDV', name: 'BIDV', packages: ['com.vnpay.bidv'], supportsAutofill: true),
+  _BankAppOption(appId: 'icb', shortName: 'VTB', name: 'VietinBank', packages: ['com.vietinbank.ipay'], supportsAutofill: true),
+  _BankAppOption(appId: 'acb', shortName: 'ACB', name: 'ACB', packages: ['mobile.acb.com.vn'], supportsAutofill: true),
+  _BankAppOption(appId: 'ocb', shortName: 'OCB', name: 'OCB OMNI', packages: ['vn.com.ocb.awe'], supportsAutofill: true),
+  // Other banks (auto-save VietQR to Gallery + launch bank app directly)
   _BankAppOption(appId: 'vcb', shortName: 'VCB', name: 'Vietcombank', packages: ['com.VCB']),
   _BankAppOption(appId: 'tcb', shortName: 'TCB', name: 'Techcombank', packages: ['vn.com.techcombank.bb.app']),
-  _BankAppOption(appId: 'bidv', shortName: 'BIDV', name: 'BIDV', packages: ['com.vnpay.bidv']),
-  _BankAppOption(appId: 'icb', shortName: 'VTB', name: 'VietinBank', packages: ['com.vietinbank.ipay']),
   _BankAppOption(appId: 'vba', shortName: 'AGB', name: 'Agribank', packages: ['com.vnpay.Agribank3g']),
-  _BankAppOption(appId: 'acb', shortName: 'ACB', name: 'ACB', packages: ['mobile.acb.com.vn']),
   _BankAppOption(appId: 'tpb', shortName: 'TPB', name: 'TPBank', packages: ['com.tpb.mb.gprsandroid']),
   _BankAppOption(appId: 'vpb', shortName: 'VPB', name: 'VPBank', packages: ['com.vnpay.vpbankonline']),
   _BankAppOption(appId: 'stb', shortName: 'STB', name: 'Sacombank', packages: ['src.com.sacombank', 'com.sacombank.ewallet']),
-  _BankAppOption(appId: 'vib', shortName: 'VIB', name: 'MyVIB', packages: ['com.vib.myvib2']),
+  _BankAppOption(appId: 'vib-2', shortName: 'VIB', name: 'MyVIB', packages: ['com.vib.myvib2']),
   _BankAppOption(appId: 'hdb', shortName: 'HDB', name: 'HDBank', packages: ['com.vnpay.hdbank']),
   _BankAppOption(appId: 'shb', shortName: 'SHB', name: 'SHB', packages: ['vn.shb.mbanking']),
-  _BankAppOption(appId: 'ocb', shortName: 'OCB', name: 'OCB OMNI', packages: ['vn.com.ocb.awe']),
   _BankAppOption(appId: 'msb', shortName: 'MSB', name: 'MSB mBank', packages: ['vn.com.msb.smartBanking']),
   _BankAppOption(appId: 'seab', shortName: 'SeABank', name: 'SeAMobile', packages: ['vn.com.seabank.mb1']),
   _BankAppOption(appId: 'lpb', shortName: 'LPB', name: 'LPBank', packages: ['com.lpb.lienviet24h']),
