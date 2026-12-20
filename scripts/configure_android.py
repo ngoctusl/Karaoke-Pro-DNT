@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""
+Configure Android platform files after `flutter create --platforms=android`.
+- Patches AndroidManifest.xml with Bluetooth, Notification, Internet, Install Packages permissions, FileProvider & App label
+- Creates res/xml/file_paths.xml for APK FileProvider installation
+- Configures permanent 25-year release signing keystore (keystore/karaoke_pro_dnt_release.jks) and minSdk >= 23
+- Writes native Kotlin MainActivity.kt with MethodChannel for Bluetooth ESC/POS printing, Android Notifications & in-app APK install
+"""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ANDROID_DIR = ROOT / "android"
+MANIFEST_PATH = ANDROID_DIR / "app" / "src" / "main" / "AndroidManifest.xml"
+RES_XML_DIR = ANDROID_DIR / "app" / "src" / "main" / "res" / "xml"
+GRADLE_GROOVY = ANDROID_DIR / "app" / "build.gradle"
+GRADLE_KTS = ANDROID_DIR / "app" / "build.gradle.kts"
+
+PERMISSIONS_BLOCK = """    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+"""
+
+FILE_PROVIDER_BLOCK = """        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+"""
+
+FILE_PATHS_XML = """<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="cache" path="." />
+    <external-cache-path name="external_cache" path="." />
+    <files-path name="files" path="." />
+</paths>
+"""
+
+MAIN_ACTIVITY_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    private val CHANNEL = "vn.dnt.karaoke/native"
+    private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+    private val OVERTIME_CHANNEL_ID = "karaoke_overtime_alerts"
+    private val executor = Executors.newSingleThreadExecutor()
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        createNotificationChannel()
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestPermissions" -> {
+                    requestRuntimePermissions()
+                    result.success(true)
+                }
+                "getPairedBluetoothDevices" -> {
+                    getPairedBluetoothDevices(result)
+                }
+                "printBluetoothBytes" -> {
+                    val address = call.argument<String>("address")
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (address.isNullOrBlank() || bytes == null || bytes.isEmpty()) {
+                        result.error("INVALID_ARGS", "Thiếu địa chỉ máy in hoặc dữ liệu in.", null)
+                    } else {
+                        printBluetoothBytes(address, bytes, result)
+                    }
+                }
+                "showOvertimeNotification" -> {
+                    val id = call.argument<Int>("id") ?: 1001
+                    val title = call.argument<String>("title") ?: "Thông báo Karaoke Pro"
+                    val body = call.argument<String>("body") ?: ""
+                    showOvertimeNotification(id, title, body)
+                    result.success(true)
+                }
+                "installApk" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "Thiếu đường dẫn tệp APK.", null)
+                    } else {
+                        installApk(path, result)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun installApk(filePath: String, result: MethodChannel.Result) {
+        try {
+            val file = File(filePath)
+            if (!file.exists()) {
+                result.error("FILE_NOT_FOUND", "Không tìm thấy tệp cài đặt APK.", null)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = Uri.parse("package:$packageName")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(permIntent)
+                result.success("NEED_PERMISSION")
+                return
+            }
+            val apkUri = FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            result.success("OK")
+        } catch (e: Exception) {
+            result.error("INSTALL_ERROR", "Không mở được trình cài đặt APK: ${e.message}", null)
+        }
+    }
+
+    private fun requestRuntimePermissions() {
+        val perms = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_SCAN)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (perms.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, perms.toTypedArray(), 2026)
+        }
+    }
+
+    private fun getBluetoothAdapter(): BluetoothAdapter? {
+        val manager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        return manager?.adapter
+    }
+
+    private fun getPairedBluetoothDevices(result: MethodChannel.Result) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestRuntimePermissions()
+                result.error("PERMISSION_DENIED", "Vui lòng cấp quyền Bluetooth cho ứng dụng rồi thử lại.", null)
+                return
+            }
+            val adapter = getBluetoothAdapter()
+            if (adapter == null) {
+                result.error("NO_BLUETOOTH", "Thiết bị không hỗ trợ Bluetooth.", null)
+                return
+            }
+            if (!adapter.isEnabled) {
+                result.error("BLUETOOTH_OFF", "Bluetooth đang tắt. Vui lòng bật Bluetooth trước.", null)
+                return
+            }
+            val devices = adapter.bondedDevices?.map { device ->
+                mapOf(
+                    "name" to (device.name ?: "Thiết bị không tên"),
+                    "address" to (device.address ?: "")
+                )
+            } ?: emptyList()
+            result.success(devices)
+        } catch (e: SecurityException) {
+            result.error("SECURITY_ERROR", "Không có quyền truy cập Bluetooth: ${e.message}", null)
+        } catch (e: Exception) {
+            result.error("BT_ERROR", "Lỗi đọc danh sách Bluetooth: ${e.message}", null)
+        }
+    }
+
+    private fun printBluetoothBytes(address: String, bytes: ByteArray, result: MethodChannel.Result) {
+        executor.execute {
+            var socket: BluetoothSocket? = null
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    runOnUiThread {
+                        result.error("PERMISSION_DENIED", "Chưa cấp quyền kết nối Bluetooth.", null)
+                    }
+                    return@execute
+                }
+                val adapter = getBluetoothAdapter()
+                if (adapter == null || !adapter.isEnabled) {
+                    runOnUiThread {
+                        result.error("BLUETOOTH_OFF", "Bluetooth chưa được bật.", null)
+                    }
+                    return@execute
+                }
+                val device: BluetoothDevice = adapter.getRemoteDevice(address)
+                try {
+                    adapter.cancelDiscovery()
+                } catch (_: Exception) {}
+
+                socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                socket.connect()
+                val out = socket.outputStream
+                val chunkSize = 512
+                var offset = 0
+                while (offset < bytes.size) {
+                    val len = minOf(chunkSize, bytes.size - offset)
+                    out.write(bytes, offset, len)
+                    out.flush()
+                    offset += len
+                    Thread.sleep(25)
+                }
+                Thread.sleep(250)
+                runOnUiThread { result.success(true) }
+            } catch (e: IOException) {
+                runOnUiThread {
+                    result.error("PRINT_IO_ERROR", "Không kết nối được máy in Bluetooth: ${e.message}", null)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    result.error("PRINT_ERROR", "Lỗi in Bluetooth: ${e.message}", null)
+                }
+            } finally {
+                try {
+                    socket?.close()
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                OVERTIME_CHANNEL_ID,
+                "Thông báo Karaoke Pro",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Cảnh báo quá giờ phòng/nhân viên và thông báo cập nhật ứng dụng"
+                enableVibration(true)
+            }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun showOvertimeNotification(id: Int, title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val builder = NotificationCompat.Builder(this, OVERTIME_CHANNEL_ID)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(id, builder.build())
+    }
+}
+"""
+
+
+def write_file_paths():
+    RES_XML_DIR.mkdir(parents=True, exist_ok=True)
+    target = RES_XML_DIR / "file_paths.xml"
+    target.write_text(FILE_PATHS_XML, encoding="utf-8")
+    print(f"Wrote {target}")
+
+
+def patch_manifest():
+    if not MANIFEST_PATH.exists():
+        print("AndroidManifest.xml not found!")
+        return
+    text = MANIFEST_PATH.read_text(encoding="utf-8")
+    if "REQUEST_INSTALL_PACKAGES" not in text:
+        text = text.replace("<application", PERMISSIONS_BLOCK + "    <application", 1)
+    if "androidx.core.content.FileProvider" not in text:
+        text = text.replace("</application>", FILE_PROVIDER_BLOCK + "    </application>", 1)
+    text = re.sub(r'android:label="[^"]*"', 'android:label="Karaoke Pro - DNT"', text, count=1)
+    MANIFEST_PATH.write_text(text, encoding="utf-8")
+    print("Patched AndroidManifest.xml")
+
+
+def patch_gradle():
+    keystore_exists = (ROOT / "keystore" / "karaoke_pro_dnt_release.jks").exists()
+
+    if GRADLE_KTS.exists():
+        text = GRADLE_KTS.read_text(encoding="utf-8")
+        text = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', text)
+        if 'multiDexEnabled' not in text:
+            text = re.sub(r'(minSdk[^\n]*\n)', r'\1        multiDexEnabled = true\n', text, count=1)
+        if keystore_exists and 'karaoke_pro_dnt_release.jks' not in text:
+            signing_block = """    signingConfigs {
+        create("release") {
+            storeFile = file("../../keystore/karaoke_pro_dnt_release.jks")
+            storePassword = "KaraokeDnt2026!"
+            keyAlias = "karaoke_dnt_key"
+            keyPassword = "KaraokeDnt2026!"
+        }
+    }
+
+    buildTypes {"""
+            text = text.replace("    buildTypes {", signing_block, 1)
+            text = text.replace(
+                'signingConfig = signingConfigs.getByName("debug")',
+                'signingConfig = signingConfigs.getByName("release")',
+            )
+        GRADLE_KTS.write_text(text, encoding="utf-8")
+        print("Patched build.gradle.kts")
+
+    if GRADLE_GROOVY.exists():
+        text = GRADLE_GROOVY.read_text(encoding="utf-8")
+        text = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', text)
+        text = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', text)
+        if 'multiDexEnabled' not in text:
+            text = re.sub(r'(minSdk[^\n]*\n)', r'\1        multiDexEnabled true\n', text, count=1)
+        if keystore_exists and 'karaoke_pro_dnt_release.jks' not in text:
+            signing_block = """    signingConfigs {
+        release {
+            storeFile file('../../keystore/karaoke_pro_dnt_release.jks')
+            storePassword 'KaraokeDnt2026!'
+            keyAlias 'karaoke_dnt_key'
+            keyPassword 'KaraokeDnt2026!'
+        }
+    }
+
+    buildTypes {"""
+            text = text.replace("    buildTypes {", signing_block, 1)
+            text = text.replace(
+                "signingConfig signingConfigs.debug",
+                "signingConfig signingConfigs.release",
+            )
+            text = text.replace(
+                "signingConfig = signingConfigs.debug",
+                "signingConfig = signingConfigs.release",
+            )
+        GRADLE_GROOVY.write_text(text, encoding="utf-8")
+        print("Patched build.gradle")
+
+
+def write_main_activity():
+    kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "vn" / "dnt" / "karaoke" / "karaoke_pro_dnt"
+    kotlin_dir.mkdir(parents=True, exist_ok=True)
+    target = kotlin_dir / "MainActivity.kt"
+    target.write_text(MAIN_ACTIVITY_KT, encoding="utf-8")
+    print(f"Wrote {target}")
+
+
+if __name__ == "__main__":
+    write_file_paths()
+    patch_manifest()
+    patch_gradle()
+    write_main_activity()
+    print("Android configuration complete.")

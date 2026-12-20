@@ -1,0 +1,75 @@
+name: Build Android APK (arm64-v8a)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android platform scaffolding
+        run: |
+          flutter create --platforms=android --org vn.dnt.karaoke --project-name karaoke_pro_dnt .
+
+      - name: Configure Android permissions, Gradle & Native Kotlin bridge
+        run: |
+          python3 scripts/configure_android.py
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build Release APK (arm64-v8a)
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Rename APK with version
+        id: version
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          echo "app_version=$VERSION" >> $GITHUB_OUTPUT
+          cp build/app/outputs/flutter-apk/app-release.apk "Karaoke-Pro-DNT-v${VERSION}-arm64.apk"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Karaoke-Pro-DNT-APK
+          path: Karaoke-Pro-DNT-v*.apk
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.app_version }}-${{ github.run_number }}
+          name: Karaoke Pro - DNT v${{ steps.version.outputs.app_version }} (Build ${{ github.run_number }})
+          body: |
+            Bản dựng tự động cho Android (arm64-v8a).
+            - Quản lý phòng hát, nhân viên theo giờ, đồ ăn/đồ dùng theo số lượng.
+            - Đăng nhập tài khoản Google.
+            - In hóa đơn máy in nhiệt Bluetooth / LAN ESC/POS.
+            - Báo cáo theo tuần/tháng/năm/khoảng thời gian, xuất CSV/PDF & chia sẻ.
+            - Cảnh báo nhắc nhở quá giờ hoạt động.
+          files: Karaoke-Pro-DNT-v*.apk
+          draft: false
+          prerelease: false

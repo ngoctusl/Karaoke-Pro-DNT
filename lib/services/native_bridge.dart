@@ -1,0 +1,58 @@
+import 'package:flutter/services.dart';
+
+class PairedBluetoothDevice {
+  final String name;
+  final String address;
+
+  const PairedBluetoothDevice({required this.name, required this.address});
+}
+
+class NativeBridge {
+  static const MethodChannel _channel = MethodChannel('vn.dnt.karaoke/native');
+
+  static Future<void> requestPermissions() async {
+    try {
+      await _channel.invokeMethod('requestPermissions');
+    } catch (_) {}
+  }
+
+  static Future<List<PairedBluetoothDevice>> getPairedBluetoothDevices() async {
+    final raw = await _channel.invokeMethod<List<dynamic>>('getPairedBluetoothDevices');
+    if (raw == null) return [];
+    return raw.map((item) {
+      final map = Map<String, dynamic>.from(item as Map);
+      return PairedBluetoothDevice(
+        name: (map['name'] ?? 'Thiết bị Bluetooth').toString(),
+        address: (map['address'] ?? '').toString(),
+      );
+    }).where((d) => d.address.isNotEmpty).toList();
+  }
+
+  static Future<void> printBluetoothBytes(String address, Uint8List bytes) async {
+    await _channel.invokeMethod('printBluetoothBytes', {
+      'address': address,
+      'bytes': bytes,
+    });
+  }
+
+  static Future<void> showOvertimeNotification({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    try {
+      await _channel.invokeMethod('showOvertimeNotification', {
+        'id': id,
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {}
+  }
+
+  /// Launches the Android system package installer for a downloaded APK.
+  /// Returns 'OK' if installer launched, or 'NEED_PERMISSION' if user was sent to Unknown Sources settings.
+  static Future<String> installApk(String filePath) async {
+    final res = await _channel.invokeMethod<String>('installApk', {'path': filePath});
+    return res ?? 'OK';
+  }
+}
