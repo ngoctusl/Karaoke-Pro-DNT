@@ -76,6 +76,18 @@ class NativeBridge {
     return ok == true;
   }
 
+  static Future<List<String>> getInstalledPackages(List<String> packages) async {
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>('getInstalledPackages', {
+        'packages': packages,
+      });
+      if (raw == null) return [];
+      return raw.map((e) => e.toString()).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   static Future<void> openExternalUrl(String url) async {
     await _channel.invokeMethod('openExternalUrl', {'url': url});
   }

@@ -44,6 +44,34 @@ FILE_PROVIDER_BLOCK = """        <provider
         </provider>
 """
 
+BANK_QUERIES_ENTRIES = """        <package android:name="com.mbmobile" />
+        <package android:name="com.VCB" />
+        <package android:name="vn.com.techcombank.bb.app" />
+        <package android:name="com.vnpay.bidv" />
+        <package android:name="com.vietinbank.ipay" />
+        <package android:name="com.vnpay.Agribank3g" />
+        <package android:name="mobile.acb.com.vn" />
+        <package android:name="com.tpb.mb.gprsandroid" />
+        <package android:name="com.vnpay.vpbankonline" />
+        <package android:name="src.com.sacombank" />
+        <package android:name="com.sacombank.ewallet" />
+        <package android:name="com.vib.myvib2" />
+        <package android:name="com.vnpay.hdbank" />
+        <package android:name="vn.shb.mbanking" />
+        <package android:name="vn.com.ocb.awe" />
+        <package android:name="vn.com.msb.smartBanking" />
+        <package android:name="vn.com.seabank.mb1" />
+        <package android:name="com.lpb.lienviet24h" />
+        <package android:name="com.vnpay.eximbank" />
+        <package android:name="xyz.be.cake" />
+        <package android:name="io.lifestyle.plus" />
+        <package android:name="com.mservice.momotransfer" />
+        <package android:name="vn.com.vng.zalopay" />
+        <package android:name="com.bplus.vtpay" />
+        <package android:name="com.vnptit.vnptpay" />
+        <package android:name="com.beeasy.toppay" />
+"""
+
 FILE_PATHS_XML = """<?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="cache" path="." />
@@ -156,6 +184,10 @@ class MainActivity : FlutterActivity() {
                     val title = call.argument<String>("title") ?: "Xác thực Chủ sở hữu"
                     val description = call.argument<String>("description") ?: "Mở khóa màn hình để tiếp tục"
                     authenticateDeviceLock(title, description, result)
+                }
+                "getInstalledPackages" -> {
+                    val pkgs = call.argument<List<String>>("packages") ?: emptyList()
+                    result.success(getInstalledPackages(pkgs))
                 }
                 else -> result.notImplemented()
             }
@@ -274,6 +306,24 @@ class MainActivity : FlutterActivity() {
             pendingAuthResult = null
             res?.success(resultCode == Activity.RESULT_OK)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledPackages(packages: List<String>): List<String> {
+        val installed = mutableListOf<String>()
+        for (pkg in packages) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    packageManager.getPackageInfo(pkg, 0)
+                }
+                installed.add(pkg)
+            } catch (_: Exception) {
+                // Not installed
+            }
+        }
+        return installed
     }
 
     private fun openExternalUrl(url: String, result: MethodChannel.Result) {
@@ -440,6 +490,11 @@ def patch_manifest():
         text = text.replace("<application", PERMISSIONS_BLOCK + "    <application", 1)
     if "androidx.core.content.FileProvider" not in text:
         text = text.replace("</application>", FILE_PROVIDER_BLOCK + "    </application>", 1)
+    if "com.mbmobile" not in text:
+        if "</queries>" in text:
+            text = text.replace("</queries>", BANK_QUERIES_ENTRIES + "    </queries>", 1)
+        else:
+            text = text.replace("</manifest>", "    <queries>\n" + BANK_QUERIES_ENTRIES + "    </queries>\n</manifest>", 1)
     text = re.sub(r'android:label="[^"]*"', 'android:label="Karaoke Pro - DNT"', text, count=1)
     MANIFEST_PATH.write_text(text, encoding="utf-8")
     print("Patched AndroidManifest.xml")

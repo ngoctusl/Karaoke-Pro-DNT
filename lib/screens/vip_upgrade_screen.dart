@@ -167,7 +167,14 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
     }
   }
 
-  void _showBankPickerSheet(VipOrder order) {
+  Future<void> _showBankPickerSheet(VipOrder order) async {
+    final allPackages = _kBankAppOptions.expand((b) => b.packages).toSet().toList();
+    final installedSet = (await NativeBridge.getInstalledPackages(allPackages)).toSet();
+    final installedApps = _kBankAppOptions
+        .where((b) => b.packages.any(installedSet.contains))
+        .toList();
+    if (!mounted) return;
+
     final genericLink = _buildVietQrDeeplink(order);
     showModalBottomSheet<void>(
       context: context,
@@ -186,7 +193,7 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Chọn app ngân hàng để thanh toán',
+                  'Chọn app ngân hàng / ví trên máy',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 4),
@@ -222,57 +229,74 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Flexible(
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    itemCount: _kBankAppOptions.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 2.35,
+                if (installedApps.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF9FAFB),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
                     ),
-                    itemBuilder: (_, i) {
-                      final bank = _kBankAppOptions[i];
-                      return InkWell(
-                        onTap: () {
-                          Navigator.of(ctx).pop();
-                          _openBankApp(order, bank);
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9FAFB),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                bank.shortName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                  color: Color(0xFF1F2937),
+                    child: const Text(
+                      'Không tìm thấy app ngân hàng hoặc ví điện tử trên máy này. Bạn hãy dùng nút "Lưu ảnh QR", "Chia sẻ QR" hoặc sao chép link thanh toán bên dưới.',
+                      style: TextStyle(fontSize: 12.5, color: Color(0xFF4B5563), height: 1.4),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      itemCount: installedApps.length,
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 2.15,
+                      ),
+                      itemBuilder: (_, i) {
+                        final bank = installedApps[i];
+                        return InkWell(
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            _openBankApp(order, bank);
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: bank.isWallet ? const Color(0xFFF5F3FF) : const Color(0xFFF9FAFB),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: bank.isWallet ? const Color(0xFFDDD6FE) : const Color(0xFFE5E7EB),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  bank.shortName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                    color: bank.isWallet ? const Color(0xFF5B21B6) : const Color(0xFF1F2937),
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                bank.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
-                              ),
-                            ],
+                                Text(
+                                  bank.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
-                ),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -688,7 +712,7 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
               onPressed: () => _showBankPickerSheet(order),
               icon: const Icon(Icons.account_balance_rounded, size: 19),
               label: const Text(
-                'Mở App Ngân hàng (VietQR)',
+                'Mở App Ngân hàng / Ví (VietQR)',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -765,7 +789,7 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Không xóa hoặc sửa mã "${order.code}" để hệ thống tự kích hoạt VIP trong 3–5 giây. Nếu ghi sai, bạn cần gửi ảnh giao dịch qua Zalo 0345511996 để được hỗ trợ mở khóa thủ công.',
+                        'Không xóa hoặc sửa mã "${order.code}" để hệ thống tự kích hoạt VIP trong 3–5 giây.',
                         style: const TextStyle(
                           fontSize: 12,
                           height: 1.35,
@@ -874,25 +898,42 @@ class _BankAppOption {
   final String appId;
   final String shortName;
   final String name;
+  final List<String> packages;
+  final bool isWallet;
 
   const _BankAppOption({
     required this.appId,
     required this.shortName,
     required this.name,
+    required this.packages,
+    this.isWallet = false,
   });
 }
 
 const List<_BankAppOption> _kBankAppOptions = [
-  _BankAppOption(appId: 'mb', shortName: 'MB', name: 'MB Bank'),
-  _BankAppOption(appId: 'vcb', shortName: 'VCB', name: 'Vietcombank'),
-  _BankAppOption(appId: 'tcb', shortName: 'TCB', name: 'Techcombank'),
-  _BankAppOption(appId: 'bidv', shortName: 'BIDV', name: 'BIDV'),
-  _BankAppOption(appId: 'icb', shortName: 'VTB', name: 'VietinBank'),
-  _BankAppOption(appId: 'vba', shortName: 'AGB', name: 'Agribank'),
-  _BankAppOption(appId: 'acb', shortName: 'ACB', name: 'ACB'),
-  _BankAppOption(appId: 'tpb', shortName: 'TPB', name: 'TPBank'),
-  _BankAppOption(appId: 'vpb', shortName: 'VPB', name: 'VPBank'),
-  _BankAppOption(appId: 'stb', shortName: 'STB', name: 'Sacombank'),
-  _BankAppOption(appId: 'vib', shortName: 'VIB', name: 'VIB'),
-  _BankAppOption(appId: 'hdb', shortName: 'HDB', name: 'HDBank'),
+  _BankAppOption(appId: 'mb', shortName: 'MB', name: 'MB Bank', packages: ['com.mbmobile']),
+  _BankAppOption(appId: 'vcb', shortName: 'VCB', name: 'Vietcombank', packages: ['com.VCB']),
+  _BankAppOption(appId: 'tcb', shortName: 'TCB', name: 'Techcombank', packages: ['vn.com.techcombank.bb.app']),
+  _BankAppOption(appId: 'bidv', shortName: 'BIDV', name: 'BIDV', packages: ['com.vnpay.bidv']),
+  _BankAppOption(appId: 'icb', shortName: 'VTB', name: 'VietinBank', packages: ['com.vietinbank.ipay']),
+  _BankAppOption(appId: 'vba', shortName: 'AGB', name: 'Agribank', packages: ['com.vnpay.Agribank3g']),
+  _BankAppOption(appId: 'acb', shortName: 'ACB', name: 'ACB', packages: ['mobile.acb.com.vn']),
+  _BankAppOption(appId: 'tpb', shortName: 'TPB', name: 'TPBank', packages: ['com.tpb.mb.gprsandroid']),
+  _BankAppOption(appId: 'vpb', shortName: 'VPB', name: 'VPBank', packages: ['com.vnpay.vpbankonline']),
+  _BankAppOption(appId: 'stb', shortName: 'STB', name: 'Sacombank', packages: ['src.com.sacombank', 'com.sacombank.ewallet']),
+  _BankAppOption(appId: 'vib', shortName: 'VIB', name: 'MyVIB', packages: ['com.vib.myvib2']),
+  _BankAppOption(appId: 'hdb', shortName: 'HDB', name: 'HDBank', packages: ['com.vnpay.hdbank']),
+  _BankAppOption(appId: 'shb', shortName: 'SHB', name: 'SHB', packages: ['vn.shb.mbanking']),
+  _BankAppOption(appId: 'ocb', shortName: 'OCB', name: 'OCB OMNI', packages: ['vn.com.ocb.awe']),
+  _BankAppOption(appId: 'msb', shortName: 'MSB', name: 'MSB mBank', packages: ['vn.com.msb.smartBanking']),
+  _BankAppOption(appId: 'seab', shortName: 'SeABank', name: 'SeAMobile', packages: ['vn.com.seabank.mb1']),
+  _BankAppOption(appId: 'lpb', shortName: 'LPB', name: 'LPBank', packages: ['com.lpb.lienviet24h']),
+  _BankAppOption(appId: 'eib', shortName: 'EIB', name: 'Eximbank', packages: ['com.vnpay.eximbank']),
+  _BankAppOption(appId: 'cake', shortName: 'Cake', name: 'Cake VPBank', packages: ['xyz.be.cake']),
+  _BankAppOption(appId: 'timo', shortName: 'Timo', name: 'Timo', packages: ['io.lifestyle.plus']),
+  _BankAppOption(appId: 'momo', shortName: 'MoMo', name: 'Ví MoMo', packages: ['com.mservice.momotransfer'], isWallet: true),
+  _BankAppOption(appId: 'zalopay', shortName: 'ZaloPay', name: 'Ví ZaloPay', packages: ['vn.com.vng.zalopay'], isWallet: true),
+  _BankAppOption(appId: 'viettelmoney', shortName: 'Viettel', name: 'Viettel Money', packages: ['com.bplus.vtpay'], isWallet: true),
+  _BankAppOption(appId: 'vnptmoney', shortName: 'VNPT', name: 'VNPT Money', packages: ['com.vnptit.vnptpay'], isWallet: true),
+  _BankAppOption(appId: 'shopeepay', shortName: 'ShopeePay', name: 'ShopeePay', packages: ['com.beeasy.toppay'], isWallet: true),
 ];
