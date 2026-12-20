@@ -1,3 +1,3 @@
-const String kAppVersion = '1.0.27';
-const int kAppBuildNumber = 28;
+const String kAppVersion = '1.0.30';
+const int kAppBuildNumber = 31;
 const String kDefaultGitHubRepo = 'ngoctusl/Karaoke-Pro-DNT';

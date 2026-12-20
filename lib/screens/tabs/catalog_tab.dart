@@ -57,6 +57,11 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     final rateCtrl = TextEditingController(
       text: existing != null ? existing.hourlyRate.round().toString() : '',
     );
+    final deprCtrl = TextEditingController(
+      text: existing != null && existing.depreciationRatePerHour > 0
+          ? existing.depreciationRatePerHour.round().toString()
+          : '',
+    );
     String selectedUnit = existing != null && _unitOptions.contains(existing.unit)
         ? existing.unit
         : 'giờ';
@@ -73,7 +78,16 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
               children: [
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên phòng *')),
                 const SizedBox(height: 10),
-                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
+                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá thu khách / giờ (VNĐ) *')),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: deprCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Giá khấu hao phòng / giờ (VNĐ)',
+                    hintText: 'VD: 30000 (để tính lãi báo cáo)',
+                  ),
+                ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: selectedUnit,
@@ -106,10 +120,12 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
 
     if (saved == true) {
       final rate = double.tryParse(rateCtrl.text.replaceAll(',', '').trim()) ?? 0;
+      final depr = double.tryParse(deprCtrl.text.replaceAll(',', '').trim()) ?? 0;
       await DatabaseService.instance.saveRoom(KaraokeRoom(
         id: existing?.id,
         name: nameCtrl.text.trim(),
         hourlyRate: rate,
+        depreciationRatePerHour: depr,
         unit: selectedUnit,
         note: noteCtrl.text.trim(),
       ));
@@ -129,6 +145,11 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     final rateCtrl = TextEditingController(
       text: existing != null ? existing.hourlyRate.round().toString() : '',
     );
+    final hireCtrl = TextEditingController(
+      text: existing != null && existing.hireRatePerHour > 0
+          ? existing.hireRatePerHour.round().toString()
+          : '',
+    );
     String selectedUnit = existing != null && _unitOptions.contains(existing.unit)
         ? existing.unit
         : 'giờ';
@@ -146,7 +167,16 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
               children: [
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhân viên *')),
                 const SizedBox(height: 10),
-                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá theo giờ (VNĐ) *')),
+                TextField(controller: rateCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá thu khách / giờ (VNĐ) *')),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: hireCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Giá thuê nhân viên / giờ (VNĐ)',
+                    hintText: 'VD: 120000 (chi phí trả NV)',
+                  ),
+                ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: selectedUnit,
@@ -181,10 +211,12 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
 
     if (saved == true) {
       final rate = double.tryParse(rateCtrl.text.replaceAll(',', '').trim()) ?? 0;
+      final hire = double.tryParse(hireCtrl.text.replaceAll(',', '').trim()) ?? 0;
       await DatabaseService.instance.saveStaff(StaffMember(
         id: existing?.id,
         name: nameCtrl.text.trim(),
         hourlyRate: rate,
+        hireRatePerHour: hire,
         unit: selectedUnit,
         phone: phoneCtrl.text.trim(),
         note: noteCtrl.text.trim(),
@@ -197,6 +229,11 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final priceCtrl = TextEditingController(
       text: existing != null ? existing.unitPrice.round().toString() : '',
+    );
+    final costCtrl = TextEditingController(
+      text: existing != null && existing.costPrice > 0
+          ? existing.costPrice.round().toString()
+          : '',
     );
     final unitCtrl = TextEditingController(text: existing?.unit ?? 'lon');
     final qtyCtrl = TextEditingController(text: (existing?.stockQuantity ?? 50).toString());
@@ -212,7 +249,13 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
             children: [
               TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên đồ ăn / đồ dùng *')),
               const SizedBox(height: 10),
-              TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá bán (VNĐ) *')),
+              Row(
+                children: [
+                  Expanded(child: TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá bán (VNĐ) *'))),
+                  const SizedBox(width: 10),
+                  Expanded(child: TextField(controller: costCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá gốc (VNĐ)'))),
+                ],
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -241,11 +284,13 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
 
     if (saved == true) {
       final price = double.tryParse(priceCtrl.text.replaceAll(',', '').trim()) ?? 0;
+      final cost = double.tryParse(costCtrl.text.replaceAll(',', '').trim()) ?? 0;
       final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
       await DatabaseService.instance.saveMenuItem(MenuItemModel(
         id: existing?.id,
         name: nameCtrl.text.trim(),
         unitPrice: price,
+        costPrice: cost,
         unit: unitCtrl.text.trim().isEmpty ? 'phần' : unitCtrl.text.trim(),
         stockQuantity: qty,
         note: noteCtrl.text.trim(),
@@ -377,7 +422,9 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                     iconBg: locked ? const Color(0xFFFEF3C7) : const Color(0xFFEEF2FF),
                     iconFg: locked ? const Color(0xFFD97706) : const Color(0xFF4F46E5),
                     title: locked ? '${r.name} (Khóa - VIP)' : r.name,
-                    subtitle: '${formatVnd(r.hourlyRate)} / ${r.unit}${r.note.isNotEmpty ? ' • ${r.note}' : ''}',
+                    subtitle: '${formatVnd(r.hourlyRate)} / ${r.unit}'
+                        '${r.depreciationRatePerHour > 0 ? ' • Khấu hao: ${formatVnd(r.depreciationRatePerHour)}/h' : ''}'
+                        '${r.note.isNotEmpty ? ' • ${r.note}' : ''}',
                     onEdit: () => locked
                         ? VipUpgradeScreen.show(context, reason: 'Phòng thứ ${i + 1} đang tạm khóa ở gói Free. Nâng cấp VIP để mở lại toàn bộ!')
                         : _editRoom(r),
@@ -398,6 +445,7 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                     iconFg: const Color(0xFFD97706),
                     title: locked ? '${s.name} (Khóa - VIP)' : s.name,
                     subtitle: '${formatVnd(s.hourlyRate)} / ${s.unit}'
+                        '${s.hireRatePerHour > 0 ? ' • Thuê: ${formatVnd(s.hireRatePerHour)}/h' : ''}'
                         '${s.phone.isNotEmpty ? ' • ${s.phone}' : ''}'
                         '${s.note.isNotEmpty ? ' • ${s.note}' : ''}',
                     onEdit: () => locked
@@ -418,7 +466,9 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
                     iconBg: const Color(0xFFDCFCE7),
                     iconFg: const Color(0xFF15803D),
                     title: m.name,
-                    subtitle: '${formatVnd(m.unitPrice)} / ${m.unit}  •  Tồn: ${m.stockQuantity} ${m.unit}',
+                    subtitle: '${formatVnd(m.unitPrice)} / ${m.unit}'
+                        '${m.costPrice > 0 ? ' • Gốc: ${formatVnd(m.costPrice)}' : ''}'
+                        '  •  Tồn: ${m.stockQuantity} ${m.unit}',
                     onEdit: () => _editMenuItem(m),
                     onDelete: () => _confirmDelete(m.name, () => DatabaseService.instance.deleteMenuItem(m.id!)),
                   );

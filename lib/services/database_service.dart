@@ -73,11 +73,12 @@ class DatabaseService {
 
     _db = await openDatabase(
       fullPath,
-      version: 3,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
     await _ensureSyncMetadata(_db!);
+    await _ensureV4Columns(_db!);
     return _db!;
   }
 
@@ -131,6 +132,24 @@ class DatabaseService {
     }
   }
 
+  Future<void> _ensureV4Columns(Database db) async {
+    await _addColumnIfMissing(db, 'rooms', 'depreciation_rate', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'staff', 'hire_rate', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'menu_items', 'cost_price', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'room_sessions', 'depreciation_rate', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'room_sessions', 'customer_name', "TEXT NOT NULL DEFAULT ''");
+    await _addColumnIfMissing(db, 'room_sessions', 'customer_contact', "TEXT NOT NULL DEFAULT ''");
+    await _addColumnIfMissing(db, 'session_staff', 'hire_rate', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'session_items', 'cost_price', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'invoices', 'room_cost', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'invoices', 'staff_cost', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'invoices', 'items_cost', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'invoices', 'total_cost', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'invoices', 'net_profit', 'REAL NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'invoices', 'customer_name', "TEXT NOT NULL DEFAULT ''");
+    await _addColumnIfMissing(db, 'invoices', 'customer_contact', "TEXT NOT NULL DEFAULT ''");
+  }
+
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute(
@@ -143,6 +162,9 @@ class DatabaseService {
     if (oldVersion < 3) {
       await _ensureSyncMetadata(db);
     }
+    if (oldVersion < 4) {
+      await _ensureV4Columns(db);
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -151,6 +173,7 @@ class DatabaseService {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         hourly_rate REAL NOT NULL,
+        depreciation_rate REAL NOT NULL DEFAULT 0,
         unit TEXT NOT NULL DEFAULT 'giờ',
         note TEXT NOT NULL DEFAULT '',
         is_active INTEGER NOT NULL DEFAULT 1
@@ -162,6 +185,7 @@ class DatabaseService {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         hourly_rate REAL NOT NULL,
+        hire_rate REAL NOT NULL DEFAULT 0,
         unit TEXT NOT NULL DEFAULT 'giờ',
         phone TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT '',
@@ -174,6 +198,7 @@ class DatabaseService {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         unit_price REAL NOT NULL,
+        cost_price REAL NOT NULL DEFAULT 0,
         unit TEXT NOT NULL DEFAULT 'lon',
         stock_quantity INTEGER NOT NULL DEFAULT 0,
         note TEXT NOT NULL DEFAULT '',
@@ -187,9 +212,12 @@ class DatabaseService {
         room_id INTEGER NOT NULL,
         room_name TEXT NOT NULL,
         hourly_rate REAL NOT NULL,
+        depreciation_rate REAL NOT NULL DEFAULT 0,
         start_time TEXT NOT NULL,
         end_time TEXT,
         status TEXT NOT NULL DEFAULT 'active',
+        customer_name TEXT NOT NULL DEFAULT '',
+        customer_contact TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT ''
       )
     ''');
@@ -201,6 +229,7 @@ class DatabaseService {
         staff_id INTEGER NOT NULL,
         staff_name TEXT NOT NULL,
         hourly_rate REAL NOT NULL,
+        hire_rate REAL NOT NULL DEFAULT 0,
         start_time TEXT NOT NULL,
         end_time TEXT,
         note TEXT NOT NULL DEFAULT ''
@@ -215,6 +244,7 @@ class DatabaseService {
         item_name TEXT NOT NULL,
         unit TEXT NOT NULL DEFAULT 'phần',
         unit_price REAL NOT NULL,
+        cost_price REAL NOT NULL DEFAULT 0,
         quantity INTEGER NOT NULL,
         added_at TEXT NOT NULL
       )
@@ -234,6 +264,11 @@ class DatabaseService {
         room_total REAL NOT NULL,
         staff_total REAL NOT NULL,
         items_total REAL NOT NULL,
+        room_cost REAL NOT NULL DEFAULT 0,
+        staff_cost REAL NOT NULL DEFAULT 0,
+        items_cost REAL NOT NULL DEFAULT 0,
+        total_cost REAL NOT NULL DEFAULT 0,
+        net_profit REAL NOT NULL DEFAULT 0,
         discount REAL NOT NULL DEFAULT 0,
         surcharge REAL NOT NULL DEFAULT 0,
         grand_total REAL NOT NULL,
@@ -241,6 +276,8 @@ class DatabaseService {
         items_snapshot_json TEXT NOT NULL DEFAULT '[]',
         created_by_email TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
+        customer_name TEXT NOT NULL DEFAULT '',
+        customer_contact TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT ''
       )
     ''');
@@ -451,6 +488,8 @@ class DatabaseService {
     required KaraokeRoom room,
     List<StaffMember> initialStaff = const [],
     Map<MenuItemModel, int> initialItems = const {},
+    String customerName = '',
+    String customerContact = '',
     String note = '',
   }) async {
     final db = await database;
@@ -461,9 +500,12 @@ class DatabaseService {
         'room_id': room.id,
         'room_name': room.name,
         'hourly_rate': room.hourlyRate,
+        'depreciation_rate': room.depreciationRatePerHour,
         'start_time': now.toIso8601String(),
         'end_time': null,
         'status': 'active',
+        'customer_name': customerName,
+        'customer_contact': customerContact,
         'note': note,
         'sync_uid': _newSyncUid('rs'),
         'updated_at': upd,
@@ -475,6 +517,7 @@ class DatabaseService {
           'staff_id': s.id,
           'staff_name': s.name,
           'hourly_rate': s.hourlyRate,
+          'hire_rate': s.hireRatePerHour,
           'start_time': now.toIso8601String(),
           'end_time': null,
           'note': '',
@@ -492,6 +535,7 @@ class DatabaseService {
           'item_name': item.name,
           'unit': item.unit,
           'unit_price': item.unitPrice,
+          'cost_price': item.costPrice,
           'quantity': entry.value,
           'added_at': now.toIso8601String(),
           'sync_uid': _newSyncUid('si'),
@@ -509,6 +553,27 @@ class DatabaseService {
     return newId;
   }
 
+  Future<void> updateSessionCustomerInfo({
+    required int sessionId,
+    required String customerName,
+    required String customerContact,
+    required String note,
+  }) async {
+    final db = await database;
+    await db.update(
+      'room_sessions',
+      {
+        'customer_name': customerName,
+        'customer_contact': customerContact,
+        'note': note,
+        'updated_at': _nowIso(),
+      },
+      where: 'id = ?',
+      whereArgs: [sessionId],
+    );
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+  }
+
   Future<void> addStaffToSession(int sessionId, StaffMember staff) async {
     final db = await database;
     await db.insert('session_staff', {
@@ -516,6 +581,7 @@ class DatabaseService {
       'staff_id': staff.id,
       'staff_name': staff.name,
       'hourly_rate': staff.hourlyRate,
+      'hire_rate': staff.hireRatePerHour,
       'start_time': DateTime.now().toIso8601String(),
       'end_time': null,
       'note': '',
@@ -557,6 +623,7 @@ class DatabaseService {
             'item_name': item.name,
             'unit': item.unit,
             'unit_price': item.unitPrice,
+            'cost_price': item.costPrice,
             'quantity': deltaQty,
             'added_at': DateTime.now().toIso8601String(),
             'sync_uid': _newSyncUid('si'),
@@ -642,6 +709,8 @@ class DatabaseService {
     required String createdByEmail,
     double discount = 0,
     double surcharge = 0,
+    String customerName = '',
+    String customerContact = '',
     String note = '',
   }) async {
     final db = await database;
@@ -649,41 +718,55 @@ class DatabaseService {
 
     final roomDuration = detail.session.elapsed(now);
     final roomTotal = calculateHourlyCharge(roomDuration, detail.session.hourlyRate, roundingMode);
+    final roomCost = calculateHourlyCharge(roomDuration, detail.session.depreciationRatePerHour, roundingMode);
 
     final List<InvoiceStaffSnapshot> staffSnapshots = [];
     double staffTotal = 0;
+    double staffCost = 0;
+    final effStaffRounding = staffRoundingMode ?? roundingMode;
     for (final s in detail.staffEntries) {
       final end = s.endTime ?? now;
       final dur = end.difference(s.startTime).isNegative ? Duration.zero : end.difference(s.startTime);
-      final fee = calculateHourlyCharge(dur, s.hourlyRate, staffRoundingMode ?? roundingMode);
+      final fee = calculateHourlyCharge(dur, s.hourlyRate, effStaffRounding);
+      final cost = calculateHourlyCharge(dur, s.hireRatePerHour, effStaffRounding);
       staffTotal += fee;
+      staffCost += cost;
       staffSnapshots.add(InvoiceStaffSnapshot(
         staffId: s.staffId,
         staffName: s.staffName,
         hourlyRate: s.hourlyRate,
+        hireRatePerHour: s.hireRatePerHour,
         startTime: s.startTime,
         endTime: end,
         durationMinutes: (dur.inSeconds / 60).ceil(),
         total: fee,
+        costTotal: cost,
       ));
     }
 
     final List<InvoiceItemSnapshot> itemSnapshots = [];
     double itemsTotal = 0;
+    double itemsCost = 0;
     for (final it in detail.itemEntries) {
       final t = it.lineTotal;
+      final c = it.lineCost;
       itemsTotal += t;
+      itemsCost += c;
       itemSnapshots.add(InvoiceItemSnapshot(
         itemId: it.itemId,
         itemName: it.itemName,
         unit: it.unit,
         unitPrice: it.unitPrice,
+        costPrice: it.costPrice,
         quantity: it.quantity,
         total: t,
+        costTotal: c,
       ));
     }
 
     final grandTotal = (roomTotal + staffTotal + itemsTotal - discount + surcharge).clamp(0, double.infinity).toDouble();
+    final totalCost = roomCost + staffCost + itemsCost;
+    final netProfit = grandTotal - totalCost;
     final code = 'HD${DateFormat('yyMMddHHmmss').format(now)}';
 
     final invoice = InvoiceRecord(
@@ -698,6 +781,11 @@ class DatabaseService {
       roomTotal: roomTotal,
       staffTotal: staffTotal,
       itemsTotal: itemsTotal,
+      roomCost: roomCost,
+      staffCost: staffCost,
+      itemsCost: itemsCost,
+      totalCost: totalCost,
+      netProfit: netProfit,
       discount: discount,
       surcharge: surcharge,
       grandTotal: grandTotal,
@@ -705,6 +793,8 @@ class DatabaseService {
       consumedItems: itemSnapshots,
       createdByEmail: createdByEmail,
       createdAt: now,
+      customerName: customerName,
+      customerContact: customerContact,
       note: note,
     );
 
@@ -721,6 +811,8 @@ class DatabaseService {
         {
           'end_time': now.toIso8601String(),
           'status': 'completed',
+          'customer_name': customerName,
+          'customer_contact': customerContact,
           'note': note,
           'updated_at': upd,
         },
@@ -745,6 +837,11 @@ class DatabaseService {
       roomTotal: invoice.roomTotal,
       staffTotal: invoice.staffTotal,
       itemsTotal: invoice.itemsTotal,
+      roomCost: invoice.roomCost,
+      staffCost: invoice.staffCost,
+      itemsCost: invoice.itemsCost,
+      totalCost: invoice.totalCost,
+      netProfit: invoice.netProfit,
       discount: invoice.discount,
       surcharge: invoice.surcharge,
       grandTotal: invoice.grandTotal,
@@ -752,6 +849,8 @@ class DatabaseService {
       consumedItems: invoice.consumedItems,
       createdByEmail: invoice.createdByEmail,
       createdAt: invoice.createdAt,
+      customerName: invoice.customerName,
+      customerContact: invoice.customerContact,
       note: invoice.note,
     );
   }
@@ -821,7 +920,7 @@ class DatabaseService {
     final payload = {
       'exported_at': _nowIso(),
       'app': 'Karaoke Pro - DNT',
-      'schema_version': 3,
+      'schema_version': 4,
       'settings': SettingsService.instance.toSyncMap(),
       'settings_updated_at': SettingsService.instance.settingsUpdatedAt,
       'rooms': rooms,

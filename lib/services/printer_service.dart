@@ -73,6 +73,12 @@ class PrinterService {
       buf.writeln(s('Mã HĐ: ${inv.invoiceCode}'));
     }
     buf.writeln(s('Phòng: ${inv.roomName}'));
+    if (inv.customerName.trim().isNotEmpty) {
+      buf.writeln(s('Khách: ${inv.customerName.trim()}'));
+    }
+    if (inv.customerContact.trim().isNotEmpty) {
+      buf.writeln(s('Liên hệ: ${inv.customerContact.trim()}'));
+    }
     if (settings.receiptShowCheckInOut) {
       buf.writeln(s('Giờ vào: ${formatDateTime(inv.startTime)}'));
       buf.writeln(s('Giờ ra : ${formatDateTime(inv.endTime)}'));
@@ -212,6 +218,12 @@ class PrinterService {
       line('Ma HD : ${inv.invoiceCode}');
     }
     line('Phong : ${inv.roomName}');
+    if (inv.customerName.trim().isNotEmpty) {
+      line('Khach : ${inv.customerName.trim()}');
+    }
+    if (inv.customerContact.trim().isNotEmpty) {
+      line('Lien he: ${inv.customerContact.trim()}');
+    }
     if (settings.receiptShowCheckInOut) {
       line('Vao   : ${formatDateTime(inv.startTime)}');
       line('Ra    : ${formatDateTime(inv.endTime)}');

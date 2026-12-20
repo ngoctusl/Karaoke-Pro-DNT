@@ -234,6 +234,68 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     );
   }
 
+  Future<void> _editCustomerInfoDialog() async {
+    final detail = _detail;
+    if (detail == null) return;
+    final nameCtrl = TextEditingController(text: detail.session.customerName);
+    final contactCtrl = TextEditingController(text: detail.session.customerContact);
+    final noteCtrl = TextEditingController(text: detail.session.note);
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Thông tin khách đặt phòng'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Khách',
+                  prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: contactCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Liên hệ',
+                  prefixIcon: Icon(Icons.phone_outlined, size: 19),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú',
+                  prefixIcon: Icon(Icons.notes_rounded, size: 19),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Lưu')),
+        ],
+      ),
+    );
+    if (ok == true && detail.session.id != null) {
+      await DatabaseService.instance.updateSessionCustomerInfo(
+        sessionId: detail.session.id!,
+        customerName: nameCtrl.text.trim(),
+        customerContact: contactCtrl.text.trim(),
+        note: noteCtrl.text.trim(),
+      );
+      await _loadData();
+    }
+  }
+
   Future<void> _showCheckoutDialog() async {
     final detail = _detail;
     if (detail == null) return;
@@ -260,6 +322,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
     final discountCtrl = TextEditingController(text: '0');
     final surchargeCtrl = TextEditingController(text: '0');
+    final customerNameCtrl = TextEditingController(text: detail.session.customerName);
+    final customerContactCtrl = TextEditingController(text: detail.session.customerContact);
     final noteCtrl = TextEditingController(text: detail.session.note);
 
     final confirmed = await showDialog<bool>(
@@ -305,9 +369,28 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   ),
                   const SizedBox(height: 10),
                   TextField(
+                    controller: customerNameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Khách',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: customerContactCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Liên hệ',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
                     controller: noteCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Ghi chú hóa đơn',
+                      labelText: 'Ghi chú',
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
@@ -362,6 +445,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       createdByEmail: AuthService.instance.currentUser?.email ?? 'local',
       discount: discount,
       surcharge: surcharge,
+      customerName: customerNameCtrl.text.trim(),
+      customerContact: customerContactCtrl.text.trim(),
       note: noteCtrl.text.trim(),
     );
 
@@ -418,7 +503,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       staffTotal += calculateHourlyCharge(
         s.elapsed(_now),
         s.hourlyRate,
-        settings.billingRoundingMode,
+        settings.staffBillingRoundingMode,
       );
     }
     double itemsTotal = 0;
@@ -552,7 +637,66 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.person_pin_rounded, size: 20, color: Color(0xFF4F46E5)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: detail.session.hasCustomerInfo
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (detail.session.customerName.trim().isNotEmpty)
+                              Text(
+                                'Khách: ${detail.session.customerName.trim()}',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                              ),
+                            if (detail.session.customerContact.trim().isNotEmpty)
+                              Text(
+                                'Liên hệ: ${detail.session.customerContact.trim()}',
+                                style: const TextStyle(fontSize: 12.5, color: Color(0xFF374151)),
+                              ),
+                            if (detail.session.note.trim().isNotEmpty)
+                              Text(
+                                'Ghi chú: ${detail.session.note.trim()}',
+                                style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+                              ),
+                          ],
+                        )
+                      : const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Text(
+                            'Chưa nhập thông tin khách đặt phòng',
+                            style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                          ),
+                        ),
+                ),
+                TextButton(
+                  onPressed: _editCustomerInfoDialog,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(detail.session.hasCustomerInfo ? 'Sửa' : '+ Nhập'),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
           // Staff Section
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

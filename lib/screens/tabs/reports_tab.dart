@@ -246,7 +246,44 @@ class _ReportsTabState extends State<ReportsTab> {
                           formatVnd(summary.totalGrandRevenue),
                           style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(34),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Chi phí gốc', style: TextStyle(fontSize: 11, color: Colors.white.withAlpha(210))),
+                                  Text(
+                                    formatVnd(summary.totalCost),
+                                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
+                                  ),
+                                ],
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text('Lãi cụ thể', style: TextStyle(fontSize: 11, color: Colors.white.withAlpha(210))),
+                                  Text(
+                                    formatVnd(summary.totalNetProfit),
+                                    style: const TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFFBBF7D0),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           decoration: BoxDecoration(
@@ -335,24 +372,49 @@ class _ReportsTabState extends State<ReportsTab> {
   List<Widget> _buildInvoicesList(ReportSummary summary) {
     if (summary.invoices.isEmpty) return [_emptyMsg('Chưa có hóa đơn nào trong kỳ này.')];
     return summary.invoices.map((inv) {
+      final customerLine = [
+        if (inv.customerName.trim().isNotEmpty) 'Khách: ${inv.customerName.trim()}',
+        if (inv.customerContact.trim().isNotEmpty) inv.customerContact.trim(),
+      ].join(' • ');
       return _whiteCard(ListTile(
-        leading: CircleAvatar(
-          backgroundColor: const Color(0xFFEEF2FF),
-          child: const Icon(Icons.receipt_long_rounded, color: Color(0xFF4F46E5), size: 20),
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFEEF2FF),
+          child: Icon(Icons.receipt_long_rounded, color: Color(0xFF4F46E5), size: 20),
         ),
         title: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(inv.roomName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+            Expanded(
+              child: Text(
+                inv.roomName,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+              ),
+            ),
             Text(
               formatVnd(inv.grandTotal),
               style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
             ),
           ],
         ),
-        subtitle: Text(
-          '${inv.invoiceCode} • ${formatDateTime(inv.startTime)} → ${formatTime(inv.endTime)} (${formatMinutesVi(inv.durationMinutes)})',
-          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${inv.invoiceCode} • ${formatDateTime(inv.startTime)} → ${formatTime(inv.endTime)} (${formatMinutesVi(inv.durationMinutes)})',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+            ),
+            if (customerLine.isNotEmpty)
+              Text(customerLine, style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
+            Text(
+              'Chi phí: ${formatVnd(inv.totalCost)} • Lãi: ${formatVnd(inv.netProfit)}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: inv.netProfit >= 0 ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+              ),
+            ),
+          ],
         ),
         onTap: () => InvoicePreviewDialog.show(context, inv),
       ));
@@ -369,15 +431,23 @@ class _ReportsTabState extends State<ReportsTab> {
         ),
         title: Text(r.roomName, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(
-          '${r.sessionCount} lượt • ${formatMinutesVi(r.totalMinutes)}\nTiền phòng: ${formatVnd(r.roomRevenue)}',
-          style: const TextStyle(fontSize: 12.5),
+          '${r.sessionCount} lượt • ${formatMinutesVi(r.totalMinutes)}\n'
+          'Thu phòng: ${formatVnd(r.roomRevenue)} • Khấu hao: ${formatVnd(r.roomCost)}\n'
+          'Tổng HĐ: ${formatVnd(r.grandRevenue)}',
+          style: const TextStyle(fontSize: 12),
         ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            const Text('Tổng HĐ', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
-            Text(formatVnd(r.grandRevenue), style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+            const Text('Lãi HĐ', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+            Text(
+              formatVnd(r.netProfit),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: r.netProfit >= 0 ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+              ),
+            ),
           ],
         ),
       ));
@@ -393,8 +463,25 @@ class _ReportsTabState extends State<ReportsTab> {
           child: Icon(Icons.person_rounded, color: Color(0xFFD97706), size: 20),
         ),
         title: Text(s.staffName, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text('${s.shiftCount} lượt • ${formatMinutesVi(s.totalMinutes)}', style: const TextStyle(fontSize: 12.5)),
-        trailing: Text(formatVnd(s.totalRevenue), style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+        subtitle: Text(
+          '${s.shiftCount} lượt • ${formatMinutesVi(s.totalMinutes)}\n'
+          'Thu: ${formatVnd(s.totalRevenue)} • Thuê: ${formatVnd(s.totalCost)}',
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const Text('Lãi', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+            Text(
+              formatVnd(s.netProfit),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: s.netProfit >= 0 ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+              ),
+            ),
+          ],
+        ),
       ));
     }).toList();
   }
@@ -408,8 +495,25 @@ class _ReportsTabState extends State<ReportsTab> {
           child: Icon(Icons.local_bar_rounded, color: Color(0xFF15803D), size: 20),
         ),
         title: Text(i.itemName, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text('Tiêu thụ: ${i.totalQuantity} ${i.unit}', style: const TextStyle(fontSize: 12.5)),
-        trailing: Text(formatVnd(i.totalRevenue), style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+        subtitle: Text(
+          'Tiêu thụ: ${i.totalQuantity} ${i.unit}\n'
+          'Bán: ${formatVnd(i.totalRevenue)} • Gốc: ${formatVnd(i.totalCost)}',
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const Text('Lãi', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+            Text(
+              formatVnd(i.netProfit),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: i.netProfit >= 0 ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+              ),
+            ),
+          ],
+        ),
       ));
     }).toList();
   }

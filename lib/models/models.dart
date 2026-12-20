@@ -4,6 +4,7 @@ class KaraokeRoom {
   final int? id;
   final String name;
   final double hourlyRate;
+  final double depreciationRatePerHour;
   final String unit;
   final String note;
   final bool isActive;
@@ -12,6 +13,7 @@ class KaraokeRoom {
     this.id,
     required this.name,
     required this.hourlyRate,
+    this.depreciationRatePerHour = 0,
     this.unit = 'giờ',
     this.note = '',
     this.isActive = true,
@@ -21,6 +23,7 @@ class KaraokeRoom {
     int? id,
     String? name,
     double? hourlyRate,
+    double? depreciationRatePerHour,
     String? unit,
     String? note,
     bool? isActive,
@@ -29,6 +32,7 @@ class KaraokeRoom {
       id: id ?? this.id,
       name: name ?? this.name,
       hourlyRate: hourlyRate ?? this.hourlyRate,
+      depreciationRatePerHour: depreciationRatePerHour ?? this.depreciationRatePerHour,
       unit: unit ?? this.unit,
       note: note ?? this.note,
       isActive: isActive ?? this.isActive,
@@ -39,6 +43,7 @@ class KaraokeRoom {
         if (id != null) 'id': id,
         'name': name,
         'hourly_rate': hourlyRate,
+        'depreciation_rate': depreciationRatePerHour,
         'unit': unit,
         'note': note,
         'is_active': isActive ? 1 : 0,
@@ -48,6 +53,7 @@ class KaraokeRoom {
         id: m['id'] as int?,
         name: (m['name'] ?? '') as String,
         hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 0,
+        depreciationRatePerHour: (m['depreciation_rate'] as num?)?.toDouble() ?? 0,
         unit: (m['unit'] ?? 'giờ') as String,
         note: (m['note'] ?? '') as String,
         isActive: (m['is_active'] ?? 1) == 1,
@@ -58,6 +64,7 @@ class StaffMember {
   final int? id;
   final String name;
   final double hourlyRate;
+  final double hireRatePerHour;
   final String unit;
   final String phone;
   final String note;
@@ -67,6 +74,7 @@ class StaffMember {
     this.id,
     required this.name,
     required this.hourlyRate,
+    this.hireRatePerHour = 0,
     this.unit = 'giờ',
     this.phone = '',
     this.note = '',
@@ -77,6 +85,7 @@ class StaffMember {
     int? id,
     String? name,
     double? hourlyRate,
+    double? hireRatePerHour,
     String? unit,
     String? phone,
     String? note,
@@ -86,6 +95,7 @@ class StaffMember {
       id: id ?? this.id,
       name: name ?? this.name,
       hourlyRate: hourlyRate ?? this.hourlyRate,
+      hireRatePerHour: hireRatePerHour ?? this.hireRatePerHour,
       unit: unit ?? this.unit,
       phone: phone ?? this.phone,
       note: note ?? this.note,
@@ -97,6 +107,7 @@ class StaffMember {
         if (id != null) 'id': id,
         'name': name,
         'hourly_rate': hourlyRate,
+        'hire_rate': hireRatePerHour,
         'unit': unit,
         'phone': phone,
         'note': note,
@@ -107,6 +118,7 @@ class StaffMember {
         id: m['id'] as int?,
         name: (m['name'] ?? '') as String,
         hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 0,
+        hireRatePerHour: (m['hire_rate'] as num?)?.toDouble() ?? 0,
         unit: (m['unit'] ?? 'giờ') as String,
         phone: (m['phone'] ?? '') as String,
         note: (m['note'] ?? '') as String,
@@ -118,6 +130,7 @@ class MenuItemModel {
   final int? id;
   final String name;
   final double unitPrice;
+  final double costPrice;
   final String unit;
   final int stockQuantity;
   final String note;
@@ -127,6 +140,7 @@ class MenuItemModel {
     this.id,
     required this.name,
     required this.unitPrice,
+    this.costPrice = 0,
     this.unit = 'lon',
     this.stockQuantity = 0,
     this.note = '',
@@ -137,6 +151,7 @@ class MenuItemModel {
     int? id,
     String? name,
     double? unitPrice,
+    double? costPrice,
     String? unit,
     int? stockQuantity,
     String? note,
@@ -146,6 +161,7 @@ class MenuItemModel {
       id: id ?? this.id,
       name: name ?? this.name,
       unitPrice: unitPrice ?? this.unitPrice,
+      costPrice: costPrice ?? this.costPrice,
       unit: unit ?? this.unit,
       stockQuantity: stockQuantity ?? this.stockQuantity,
       note: note ?? this.note,
@@ -157,6 +173,7 @@ class MenuItemModel {
         if (id != null) 'id': id,
         'name': name,
         'unit_price': unitPrice,
+        'cost_price': costPrice,
         'unit': unit,
         'stock_quantity': stockQuantity,
         'note': note,
@@ -167,6 +184,7 @@ class MenuItemModel {
         id: m['id'] as int?,
         name: (m['name'] ?? '') as String,
         unitPrice: (m['unit_price'] as num?)?.toDouble() ?? 0,
+        costPrice: (m['cost_price'] as num?)?.toDouble() ?? 0,
         unit: (m['unit'] ?? 'phần') as String,
         stockQuantity: (m['stock_quantity'] as num?)?.toInt() ?? 0,
         note: (m['note'] ?? '') as String,
@@ -179,9 +197,12 @@ class RoomSession {
   final int roomId;
   final String roomName;
   final double hourlyRate;
+  final double depreciationRatePerHour;
   final DateTime startTime;
   final DateTime? endTime;
   final String status; // 'active' | 'completed'
+  final String customerName;
+  final String customerContact;
   final String note;
 
   const RoomSession({
@@ -189,11 +210,19 @@ class RoomSession {
     required this.roomId,
     required this.roomName,
     required this.hourlyRate,
+    this.depreciationRatePerHour = 0,
     required this.startTime,
     this.endTime,
     this.status = 'active',
+    this.customerName = '',
+    this.customerContact = '',
     this.note = '',
   });
+
+  bool get hasCustomerInfo =>
+      customerName.trim().isNotEmpty ||
+      customerContact.trim().isNotEmpty ||
+      note.trim().isNotEmpty;
 
   Duration elapsed([DateTime? now]) {
     final end = endTime ?? now ?? DateTime.now();
@@ -206,9 +235,12 @@ class RoomSession {
         'room_id': roomId,
         'room_name': roomName,
         'hourly_rate': hourlyRate,
+        'depreciation_rate': depreciationRatePerHour,
         'start_time': startTime.toIso8601String(),
         'end_time': endTime?.toIso8601String(),
         'status': status,
+        'customer_name': customerName,
+        'customer_contact': customerContact,
         'note': note,
       };
 
@@ -217,9 +249,12 @@ class RoomSession {
         roomId: (m['room_id'] as num).toInt(),
         roomName: (m['room_name'] ?? '') as String,
         hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 0,
+        depreciationRatePerHour: (m['depreciation_rate'] as num?)?.toDouble() ?? 0,
         startTime: DateTime.parse(m['start_time'] as String),
         endTime: m['end_time'] != null ? DateTime.parse(m['end_time'] as String) : null,
         status: (m['status'] ?? 'active') as String,
+        customerName: (m['customer_name'] ?? '') as String,
+        customerContact: (m['customer_contact'] ?? '') as String,
         note: (m['note'] ?? '') as String,
       );
 }
@@ -230,6 +265,7 @@ class SessionStaffEntry {
   final int staffId;
   final String staffName;
   final double hourlyRate;
+  final double hireRatePerHour;
   final DateTime startTime;
   final DateTime? endTime;
   final String note;
@@ -240,6 +276,7 @@ class SessionStaffEntry {
     required this.staffId,
     required this.staffName,
     required this.hourlyRate,
+    this.hireRatePerHour = 0,
     required this.startTime,
     this.endTime,
     this.note = '',
@@ -259,6 +296,7 @@ class SessionStaffEntry {
         'staff_id': staffId,
         'staff_name': staffName,
         'hourly_rate': hourlyRate,
+        'hire_rate': hireRatePerHour,
         'start_time': startTime.toIso8601String(),
         'end_time': endTime?.toIso8601String(),
         'note': note,
@@ -270,6 +308,7 @@ class SessionStaffEntry {
         staffId: (m['staff_id'] as num).toInt(),
         staffName: (m['staff_name'] ?? '') as String,
         hourlyRate: (m['hourly_rate'] as num?)?.toDouble() ?? 0,
+        hireRatePerHour: (m['hire_rate'] as num?)?.toDouble() ?? 0,
         startTime: DateTime.parse(m['start_time'] as String),
         endTime: m['end_time'] != null ? DateTime.parse(m['end_time'] as String) : null,
         note: (m['note'] ?? '') as String,
@@ -283,6 +322,7 @@ class SessionItemEntry {
   final String itemName;
   final String unit;
   final double unitPrice;
+  final double costPrice;
   final int quantity;
   final DateTime addedAt;
 
@@ -293,11 +333,13 @@ class SessionItemEntry {
     required this.itemName,
     required this.unit,
     required this.unitPrice,
+    this.costPrice = 0,
     required this.quantity,
     required this.addedAt,
   });
 
   double get lineTotal => unitPrice * quantity;
+  double get lineCost => costPrice * quantity;
 
   Map<String, dynamic> toMap() => {
         if (id != null) 'id': id,
@@ -306,6 +348,7 @@ class SessionItemEntry {
         'item_name': itemName,
         'unit': unit,
         'unit_price': unitPrice,
+        'cost_price': costPrice,
         'quantity': quantity,
         'added_at': addedAt.toIso8601String(),
       };
@@ -317,6 +360,7 @@ class SessionItemEntry {
         itemName: (m['item_name'] ?? '') as String,
         unit: (m['unit'] ?? 'phần') as String,
         unitPrice: (m['unit_price'] as num?)?.toDouble() ?? 0,
+        costPrice: (m['cost_price'] as num?)?.toDouble() ?? 0,
         quantity: (m['quantity'] as num?)?.toInt() ?? 0,
         addedAt: DateTime.parse(m['added_at'] as String),
       );
@@ -341,39 +385,49 @@ class InvoiceStaffSnapshot {
   final int staffId;
   final String staffName;
   final double hourlyRate;
+  final double hireRatePerHour;
   final DateTime startTime;
   final DateTime endTime;
   final int durationMinutes;
   final double total;
+  final double costTotal;
 
   const InvoiceStaffSnapshot({
     required this.staffId,
     required this.staffName,
     required this.hourlyRate,
+    this.hireRatePerHour = 0,
     required this.startTime,
     required this.endTime,
     required this.durationMinutes,
     required this.total,
+    this.costTotal = 0,
   });
+
+  double get profit => total - costTotal;
 
   Map<String, dynamic> toJson() => {
         'staffId': staffId,
         'staffName': staffName,
         'hourlyRate': hourlyRate,
+        'hireRatePerHour': hireRatePerHour,
         'startTime': startTime.toIso8601String(),
         'endTime': endTime.toIso8601String(),
         'durationMinutes': durationMinutes,
         'total': total,
+        'costTotal': costTotal,
       };
 
   factory InvoiceStaffSnapshot.fromJson(Map<String, dynamic> j) => InvoiceStaffSnapshot(
         staffId: (j['staffId'] as num).toInt(),
         staffName: (j['staffName'] ?? '') as String,
         hourlyRate: (j['hourlyRate'] as num?)?.toDouble() ?? 0,
+        hireRatePerHour: (j['hireRatePerHour'] as num?)?.toDouble() ?? 0,
         startTime: DateTime.parse(j['startTime'] as String),
         endTime: DateTime.parse(j['endTime'] as String),
         durationMinutes: (j['durationMinutes'] as num?)?.toInt() ?? 0,
         total: (j['total'] as num?)?.toDouble() ?? 0,
+        costTotal: (j['costTotal'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -382,35 +436,50 @@ class InvoiceItemSnapshot {
   final String itemName;
   final String unit;
   final double unitPrice;
+  final double costPrice;
   final int quantity;
   final double total;
+  final double costTotal;
 
   const InvoiceItemSnapshot({
     required this.itemId,
     required this.itemName,
     required this.unit,
     required this.unitPrice,
+    this.costPrice = 0,
     required this.quantity,
     required this.total,
+    this.costTotal = 0,
   });
+
+  double get profit => total - costTotal;
 
   Map<String, dynamic> toJson() => {
         'itemId': itemId,
         'itemName': itemName,
         'unit': unit,
         'unitPrice': unitPrice,
+        'costPrice': costPrice,
         'quantity': quantity,
         'total': total,
+        'costTotal': costTotal,
       };
 
-  factory InvoiceItemSnapshot.fromJson(Map<String, dynamic> j) => InvoiceItemSnapshot(
-        itemId: (j['itemId'] as num).toInt(),
-        itemName: (j['itemName'] ?? '') as String,
-        unit: (j['unit'] ?? 'phần') as String,
-        unitPrice: (j['unitPrice'] as num?)?.toDouble() ?? 0,
-        quantity: (j['quantity'] as num?)?.toInt() ?? 0,
-        total: (j['total'] as num?)?.toDouble() ?? 0,
-      );
+  factory InvoiceItemSnapshot.fromJson(Map<String, dynamic> j) {
+    final qty = (j['quantity'] as num?)?.toInt() ?? 0;
+    final cp = (j['costPrice'] as num?)?.toDouble() ?? 0;
+    final ct = (j['costTotal'] as num?)?.toDouble() ?? (cp * qty);
+    return InvoiceItemSnapshot(
+      itemId: (j['itemId'] as num).toInt(),
+      itemName: (j['itemName'] ?? '') as String,
+      unit: (j['unit'] ?? 'phần') as String,
+      unitPrice: (j['unitPrice'] as num?)?.toDouble() ?? 0,
+      costPrice: cp,
+      quantity: qty,
+      total: (j['total'] as num?)?.toDouble() ?? 0,
+      costTotal: ct,
+    );
+  }
 }
 
 class InvoiceRecord {
@@ -426,6 +495,11 @@ class InvoiceRecord {
   final double roomTotal;
   final double staffTotal;
   final double itemsTotal;
+  final double roomCost;
+  final double staffCost;
+  final double itemsCost;
+  final double totalCost;
+  final double netProfit;
   final double discount;
   final double surcharge;
   final double grandTotal;
@@ -433,6 +507,8 @@ class InvoiceRecord {
   final List<InvoiceItemSnapshot> consumedItems;
   final String createdByEmail;
   final DateTime createdAt;
+  final String customerName;
+  final String customerContact;
   final String note;
 
   const InvoiceRecord({
@@ -448,6 +524,11 @@ class InvoiceRecord {
     required this.roomTotal,
     required this.staffTotal,
     required this.itemsTotal,
+    this.roomCost = 0,
+    this.staffCost = 0,
+    this.itemsCost = 0,
+    this.totalCost = 0,
+    this.netProfit = 0,
     this.discount = 0,
     this.surcharge = 0,
     required this.grandTotal,
@@ -455,6 +536,8 @@ class InvoiceRecord {
     required this.consumedItems,
     required this.createdByEmail,
     required this.createdAt,
+    this.customerName = '',
+    this.customerContact = '',
     this.note = '',
   });
 
@@ -471,6 +554,11 @@ class InvoiceRecord {
         'room_total': roomTotal,
         'staff_total': staffTotal,
         'items_total': itemsTotal,
+        'room_cost': roomCost,
+        'staff_cost': staffCost,
+        'items_cost': itemsCost,
+        'total_cost': totalCost,
+        'net_profit': netProfit,
         'discount': discount,
         'surcharge': surcharge,
         'grand_total': grandTotal,
@@ -478,12 +566,22 @@ class InvoiceRecord {
         'items_snapshot_json': jsonEncode(consumedItems.map((e) => e.toJson()).toList()),
         'created_by_email': createdByEmail,
         'created_at': createdAt.toIso8601String(),
+        'customer_name': customerName,
+        'customer_contact': customerContact,
         'note': note,
       };
 
   factory InvoiceRecord.fromMap(Map<String, dynamic> m) {
     final staffRaw = jsonDecode((m['staff_snapshot_json'] ?? '[]') as String) as List<dynamic>;
     final itemsRaw = jsonDecode((m['items_snapshot_json'] ?? '[]') as String) as List<dynamic>;
+    final grand = (m['grand_total'] as num?)?.toDouble() ?? 0;
+    final rCost = (m['room_cost'] as num?)?.toDouble() ?? 0;
+    final sCost = (m['staff_cost'] as num?)?.toDouble() ?? 0;
+    final iCost = (m['items_cost'] as num?)?.toDouble() ?? 0;
+    final tCost = (m['total_cost'] as num?)?.toDouble() ?? (rCost + sCost + iCost);
+    final profit = m['net_profit'] != null
+        ? (m['net_profit'] as num).toDouble()
+        : (grand - tCost);
     return InvoiceRecord(
       id: m['id'] as int?,
       invoiceCode: (m['invoice_code'] ?? '') as String,
@@ -497,9 +595,14 @@ class InvoiceRecord {
       roomTotal: (m['room_total'] as num?)?.toDouble() ?? 0,
       staffTotal: (m['staff_total'] as num?)?.toDouble() ?? 0,
       itemsTotal: (m['items_total'] as num?)?.toDouble() ?? 0,
+      roomCost: rCost,
+      staffCost: sCost,
+      itemsCost: iCost,
+      totalCost: tCost,
+      netProfit: profit,
       discount: (m['discount'] as num?)?.toDouble() ?? 0,
       surcharge: (m['surcharge'] as num?)?.toDouble() ?? 0,
-      grandTotal: (m['grand_total'] as num?)?.toDouble() ?? 0,
+      grandTotal: grand,
       staffItems: staffRaw
           .map((e) => InvoiceStaffSnapshot.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -508,6 +611,8 @@ class InvoiceRecord {
           .toList(),
       createdByEmail: (m['created_by_email'] ?? '') as String,
       createdAt: DateTime.parse(m['created_at'] as String),
+      customerName: (m['customer_name'] ?? '') as String,
+      customerContact: (m['customer_contact'] ?? '') as String,
       note: (m['note'] ?? '') as String,
     );
   }

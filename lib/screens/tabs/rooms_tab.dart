@@ -38,6 +38,8 @@ class RoomsTab extends StatelessWidget {
     final freeStaff = allowedStaff.where((s) => !busyStaffIds.contains(s.id)).toList();
     final selectedStaffIds = <int>{};
     final selectedItems = <int, int>{};
+    final customerNameCtrl = TextEditingController();
+    final customerContactCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
 
     final ok = await showModalBottomSheet<bool>(
@@ -84,10 +86,46 @@ class RoomsTab extends StatelessWidget {
                   controller: scrollCtrl,
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   children: [
+                    const Text(
+                      'Thông tin khách đặt phòng (tùy chọn)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: customerNameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Khách',
+                              hintText: 'Tên khách',
+                              prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: customerContactCtrl,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Liên hệ',
+                              hintText: 'SĐT / Zalo',
+                              prefixIcon: Icon(Icons.phone_outlined, size: 19),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     TextField(
                       controller: noteCtrl,
                       decoration: const InputDecoration(
-                        labelText: 'Ghi chú khách đặt phòng (tùy chọn)',
+                        labelText: 'Ghi chú',
+                        hintText: 'Yêu cầu thêm của khách...',
+                        prefixIcon: Icon(Icons.notes_rounded, size: 19),
                         isDense: true,
                       ),
                     ),
@@ -171,6 +209,8 @@ class RoomsTab extends StatelessWidget {
         room: room,
         initialStaff: chosenStaff,
         initialItems: chosenItems,
+        customerName: customerNameCtrl.text.trim(),
+        customerContact: customerContactCtrl.text.trim(),
         note: noteCtrl.text.trim(),
       );
       onRefresh();
@@ -438,6 +478,27 @@ class RoomsTab extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (detail.session.hasCustomerInfo) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.person_outline_rounded, size: 14, color: Color(0xFF4F46E5)),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  [
+                                    if (detail.session.customerName.trim().isNotEmpty) detail.session.customerName.trim(),
+                                    if (detail.session.customerContact.trim().isNotEmpty) detail.session.customerContact.trim(),
+                                    if (detail.session.note.trim().isNotEmpty) detail.session.note.trim(),
+                                  ].join(' • '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF374151), fontWeight: FontWeight.w500),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
