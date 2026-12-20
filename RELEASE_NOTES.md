@@ -1,7 +1,5 @@
-### Nội dung cập nhật v1.0.15 (Build 16)
-- Tổ chức lại thanh điều hướng dưới cùng gọn đẹp hơn (4 tab):
-  - **Phòng & NV**: gộp **Quản lý phòng** và **Nhân viên** thành 2 tab con chuyển đổi nhanh ngay trong cùng 1 màn hình.
-  - **Danh mục**: giữ nguyên quản lý phòng, nhân viên và đồ ăn/đồ dùng.
-  - **Báo cáo**: giữ nguyên thống kê doanh thu & xuất/chia sẻ (VIP).
-  - **Cài đặt**: đưa xuống thành tab riêng ở thanh dưới cùng, bỏ nút bánh răng trên thanh tiêu đề để giao diện thoáng hơn.
-- Giữ nguyên toàn bộ cải tiến v1.0.14 (chọn máy in nhiệt Bluetooth/LAN thông minh, danh sách chọn Đơn vị tính, yêu cầu VIP cho máy in nhiệt & xuất/chia sẻ, tách dữ liệu theo từng Gmail).
+### Nội dung cập nhật v1.0.16 (Build 17)
+- Bổ sung 2 nút tiện lợi ngay dưới **mã VietQR thanh toán VIP**:
+  - **Lưu ảnh QR**: tải trực tiếp ảnh mã QR vào thư viện ảnh (**Pictures/KaraokeProDNT**) để mở trong app ngân hàng quét ngay trên cùng điện thoại.
+  - **Chia sẻ QR**: chia sẻ trực tiếp ảnh mã QR sang app ngân hàng / ví điện tử (MB Bank, Vietcombank, Techcombank, MoMo, ZaloPay...) hoặc Zalo.
+- Giữ nguyên toàn bộ cải tiến v1.0.15 (bố cục 4 tab mới gộp Phòng & NV + đưa Cài đặt xuống thanh dưới cùng, chọn máy in nhiệt thông minh, yêu cầu VIP cho máy in nhiệt & xuất/chia sẻ, tách dữ liệu theo từng Gmail).

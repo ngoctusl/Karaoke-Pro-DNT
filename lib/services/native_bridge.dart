@@ -57,6 +57,14 @@ class NativeBridge {
 
   /// Launches the Android system package installer for a downloaded APK.
   /// Returns 'OK' if installer launched, or 'NEED_PERMISSION' if user was sent to Unknown Sources settings.
+  static Future<String> saveImageToGallery(String fileName, Uint8List bytes) async {
+    final res = await _channel.invokeMethod<String>('saveImageToGallery', {
+      'fileName': fileName,
+      'bytes': bytes,
+    });
+    return res ?? fileName;
+  }
+
   static Future<String> installApk(String filePath) async {
     final res = await _channel.invokeMethod<String>('installApk', {'path': filePath});
     return res ?? 'OK';

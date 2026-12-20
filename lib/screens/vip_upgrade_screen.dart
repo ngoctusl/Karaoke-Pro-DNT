@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import '../services/native_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
@@ -27,6 +32,8 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
   VipOrder? _activeOrder;
   bool _creatingOrder = false;
   bool _checkingNow = false;
+  bool _savingQr = false;
+  bool _sharingQr = false;
   String? _error;
   Timer? _pollTimer;
 
@@ -61,6 +68,75 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
         _creatingOrder = false;
         _error = 'Không tạo được mã QR. Vui lòng kiểm tra kết nối mạng và thử lại.\n($e)';
       });
+    }
+  }
+
+  Future<Uint8List> _downloadQrBytes(String url) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      final resp = await req.close();
+      if (resp.statusCode != 200) {
+        throw Exception('Không tải được ảnh QR (mã ${resp.statusCode}).');
+      }
+      final chunks = <int>[];
+      await for (final c in resp) {
+        chunks.addAll(c);
+      }
+      return Uint8List.fromList(chunks);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _saveQrToGallery(VipOrder order) async {
+    if (_savingQr) return;
+    setState(() => _savingQr = true);
+    try {
+      final bytes = await _downloadQrBytes(order.qrUrl);
+      final savedPath = await NativeBridge.saveImageToGallery('VietQR_${order.code}.png', bytes);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Đã lưu ảnh mã QR vào thư viện ($savedPath)! Bạn mở app ngân hàng và chọn ảnh để quét nhé.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi lưu ảnh QR: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _savingQr = false);
+    }
+  }
+
+  Future<void> _shareQrImage(VipOrder order) async {
+    if (_sharingQr) return;
+    setState(() => _sharingQr = true);
+    try {
+      final bytes = await _downloadQrBytes(order.qrUrl);
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/VietQR_${order.code}.png');
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'image/png')],
+        text: 'Thanh toán ${order.planLabel} Karaoke Pro - DNT • ${formatVnd(order.amount)} • Nội dung: ${order.code}',
+        subject: 'Mã VietQR ${order.code}',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lỗi chia sẻ ảnh QR: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _sharingQr = false);
     }
   }
 
@@ -450,6 +526,30 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
                 ),
               ),
             ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _savingQr ? null : () => _saveQrToGallery(order),
+                  icon: _savingQr
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.download_rounded, size: 18),
+                  label: const Text('Lưu ảnh QR'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: _sharingQr ? null : () => _shareQrImage(order),
+                  icon: _sharingQr
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.share_rounded, size: 18),
+                  label: const Text('Chia sẻ QR'),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           _infoRow('Ngân hàng', 'MB Bank (Quân Đội)'),

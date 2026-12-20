@@ -63,7 +63,10 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
+import android.content.ContentValues
 import android.content.Context
+import android.os.Environment
+import android.provider.MediaStore
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -128,6 +131,15 @@ class MainActivity : FlutterActivity() {
                         installApk(path, result)
                     }
                 }
+                "saveImageToGallery" -> {
+                    val fileName = call.argument<String>("fileName") ?: "qr_vietqr.png"
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.error("INVALID_ARGS", "Dữ liệu ảnh trống.", null)
+                    } else {
+                        saveImageToGallery(fileName, bytes, result)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -182,6 +194,37 @@ class MainActivity : FlutterActivity() {
         }
         if (perms.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, perms.toTypedArray(), 2026)
+        }
+    }
+
+    private fun saveImageToGallery(fileName: String, bytes: ByteArray, result: MethodChannel.Result) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/KaraokeProDNT")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException("Không tạo được mục ảnh trong thư viện.")
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(bytes)
+                } ?: throw IOException("Không mở được luồng ghi ảnh.")
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                result.success("Pictures/KaraokeProDNT/$fileName")
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "KaraokeProDNT")
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = File(dir, fileName)
+                outFile.writeBytes(bytes)
+                result.success(outFile.absolutePath)
+            }
+        } catch (e: Exception) {
+            result.error("SAVE_ERROR", "Không lưu được ảnh QR: ${e.message}", null)
         }
     }
 
