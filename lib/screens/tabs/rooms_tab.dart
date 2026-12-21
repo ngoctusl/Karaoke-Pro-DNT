@@ -5,6 +5,7 @@ import '../../services/database_service.dart';
 import '../../services/settings_service.dart';
 import '../../services/vip_service.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/start_time_picker_card.dart';
 import '../room_detail_screen.dart';
 import '../vip_upgrade_screen.dart';
 
@@ -41,6 +42,8 @@ class RoomsTab extends StatelessWidget {
     final customerNameCtrl = TextEditingController();
     final customerContactCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
+    final allowEditTime = SettingsService.instance.current.allowEditSessionTime;
+    DateTime? customStartTime;
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -86,6 +89,15 @@ class RoomsTab extends StatelessWidget {
                   controller: scrollCtrl,
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   children: [
+                    if (allowEditTime) ...[
+                      StartTimePickerCard(
+                        label: 'Giờ vào phòng',
+                        selectedTime: customStartTime,
+                        subtitleHint: 'Áp dụng cho giờ mở phòng và nhân viên đi kèm (nếu chọn)',
+                        onChanged: (dt) => setLocal(() => customStartTime = dt),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     const Text(
                       'Thông tin khách đặt phòng (tùy chọn)',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -212,6 +224,7 @@ class RoomsTab extends StatelessWidget {
         customerName: customerNameCtrl.text.trim(),
         customerContact: customerContactCtrl.text.trim(),
         note: noteCtrl.text.trim(),
+        startTime: customStartTime,
       );
       onRefresh();
       if (context.mounted) {

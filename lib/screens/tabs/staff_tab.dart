@@ -5,6 +5,7 @@ import '../../services/database_service.dart';
 import '../../services/settings_service.dart';
 import '../../services/vip_service.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/start_time_picker_card.dart';
 import '../room_detail_screen.dart';
 import '../vip_upgrade_screen.dart';
 
@@ -37,48 +38,72 @@ class StaffTab extends StatelessWidget {
       return;
     }
 
+    final allowEditTime = SettingsService.instance.current.allowEditSessionTime;
+    DateTime? customStartTime;
+
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: Colors.white,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Điều động ${member.name} vào phòng',
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                ),
-              ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.78,
             ),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: activeSessions.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final s = activeSessions[i];
-                  return ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.meeting_room_rounded)),
-                    title: Text(s.session.roomName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('Đang hát: ${formatDurationHms(s.session.elapsed(now))}'),
-                    trailing: FilledButton.tonal(
-                      onPressed: () async {
-                        await DatabaseService.instance.addStaffToSession(s.session.id!, member);
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                        onRefresh();
-                      },
-                      child: const Text('Vào phòng'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Điều động ${member.name} vào phòng',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                     ),
-                  );
-                },
-              ),
+                  ),
+                ),
+                if (allowEditTime)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: StartTimePickerCard(
+                      label: 'Giờ vào phòng',
+                      selectedTime: customStartTime,
+                      onChanged: (dt) => setLocal(() => customStartTime = dt),
+                    ),
+                  ),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: activeSessions.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final s = activeSessions[i];
+                      return ListTile(
+                        leading: const CircleAvatar(child: Icon(Icons.meeting_room_rounded)),
+                        title: Text(s.session.roomName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Text('Đang hát: ${formatDurationHms(s.session.elapsed(now))}'),
+                        trailing: FilledButton.tonal(
+                          onPressed: () async {
+                            await DatabaseService.instance.addStaffToSession(
+                              s.session.id!,
+                              member,
+                              startTime: customStartTime,
+                            );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            onRefresh();
+                          },
+                          child: const Text('Vào phòng'),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

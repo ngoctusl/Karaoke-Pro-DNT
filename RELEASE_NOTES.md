@@ -1,3 +1,9 @@
+## v1.0.48+49
+- **Nhập giờ vào ngay khi mở phòng hoặc thêm nhân viên**:
+  - Thêm khung chọn **Giờ vào phòng** trực tiếp trong hộp thoại mở phòng (mặc định *Bây giờ*, hỗ trợ chọn ngày/giờ bất kỳ hoặc nút nhanh `-30p`, `-15p`, `-10p`, `-5p`, `+5p`, `+10p`, `+15p`, áp dụng cho cả phòng và nhân viên đi kèm).
+  - Thêm khung chọn **Giờ vào nhân viên** ngay khi gọi thêm nhân viên trong chi tiết phòng hoặc điều động nhân viên từ tab Nhân viên.
+  - Tự động ẩn/hiện theo công tắc **Cho phép sửa giờ phòng & nhân viên** trong Cài đặt.
+
 ## v1.0.47+48
 - **Chống ấn nhầm khi sửa giờ phòng & nhân viên**:
   - Hộp thoại chỉnh giờ hiển thị rõ **Giờ cũ → Giờ mới**, khóa chạm ngoài (`barrierDismissible: false`), chỉ bật nút **Xác nhận** khi thời gian thực sự thay đổi.

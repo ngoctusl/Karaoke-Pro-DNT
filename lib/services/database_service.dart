@@ -495,9 +495,11 @@ class DatabaseService {
     String customerName = '',
     String customerContact = '',
     String note = '',
+    DateTime? startTime,
   }) async {
     final db = await database;
     final now = DateTime.now();
+    final effStart = startTime ?? now;
     final newId = await db.transaction((txn) async {
       final existingActive = await txn.query(
         'room_sessions',
@@ -516,7 +518,7 @@ class DatabaseService {
         'hourly_rate': room.hourlyRate,
         'depreciation_rate': room.depreciationRatePerHour,
         'unit': room.unit,
-        'start_time': now.toIso8601String(),
+        'start_time': effStart.toIso8601String(),
         'end_time': null,
         'status': 'active',
         'customer_name': customerName,
@@ -534,7 +536,7 @@ class DatabaseService {
           'hourly_rate': s.hourlyRate,
           'hire_rate': s.hireRatePerHour,
           'unit': s.unit,
-          'start_time': now.toIso8601String(),
+          'start_time': effStart.toIso8601String(),
           'end_time': null,
           'note': '',
           'sync_uid': _newSyncUid('ss'),
@@ -590,8 +592,13 @@ class DatabaseService {
     DriveSyncService.instance.triggerAutoBackupIfEnabled();
   }
 
-  Future<void> addStaffToSession(int sessionId, StaffMember staff) async {
+  Future<void> addStaffToSession(
+    int sessionId,
+    StaffMember staff, {
+    DateTime? startTime,
+  }) async {
     final db = await database;
+    final effStart = startTime ?? DateTime.now();
     await db.insert('session_staff', {
       'session_id': sessionId,
       'staff_id': staff.id,
@@ -599,7 +606,7 @@ class DatabaseService {
       'hourly_rate': staff.hourlyRate,
       'hire_rate': staff.hireRatePerHour,
       'unit': staff.unit,
-      'start_time': DateTime.now().toIso8601String(),
+      'start_time': effStart.toIso8601String(),
       'end_time': null,
       'note': '',
       'sync_uid': _newSyncUid('ss'),

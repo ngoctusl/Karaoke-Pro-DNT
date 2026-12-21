@@ -9,6 +9,7 @@ import '../services/settings_service.dart';
 import '../services/vip_service.dart';
 import '../utils/formatters.dart';
 import '../widgets/invoice_dialog.dart';
+import '../widgets/start_time_picker_card.dart';
 
 class RoomDetailScreen extends StatefulWidget {
   final int sessionId;
@@ -77,47 +78,71 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       return;
     }
 
+    final allowEditTime = SettingsService.instance.current.allowEditSessionTime;
+    DateTime? customStartTime;
+
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Gọi thêm nhân viên vào phòng',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                ),
-              ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.78,
             ),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: freeStaff.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final st = freeStaff[i];
-                  return ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
-                    title: Text(st.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('${formatVnd(st.hourlyRate)} / ${st.unit}'),
-                    trailing: FilledButton.tonal(
-                      onPressed: () async {
-                        await DatabaseService.instance.addStaffToSession(widget.sessionId, st);
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                        await _loadData();
-                      },
-                      child: const Text('Thêm'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Gọi thêm nhân viên vào phòng',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                     ),
-                  );
-                },
-              ),
+                  ),
+                ),
+                if (allowEditTime)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: StartTimePickerCard(
+                      label: 'Giờ vào nhân viên',
+                      selectedTime: customStartTime,
+                      onChanged: (dt) => setLocal(() => customStartTime = dt),
+                    ),
+                  ),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: freeStaff.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final st = freeStaff[i];
+                      return ListTile(
+                        leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
+                        title: Text(st.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Text('${formatVnd(st.hourlyRate)} / ${st.unit}'),
+                        trailing: FilledButton.tonal(
+                          onPressed: () async {
+                            await DatabaseService.instance.addStaffToSession(
+                              widget.sessionId,
+                              st,
+                              startTime: customStartTime,
+                            );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            await _loadData();
+                          },
+                          child: const Text('Thêm'),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
