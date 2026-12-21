@@ -88,12 +88,6 @@ jobs:
           open("LATEST_RELEASE_NOTES.md", "w", encoding="utf-8").write("\n".join(out).strip() + "\n")
           '
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Karaoke-Pro-DNT-APK
-          path: Karaoke-Pro-DNT-v*.apk
-
       - name: Publish GitHub Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2

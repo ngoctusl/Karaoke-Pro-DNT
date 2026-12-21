@@ -1,3 +1,7 @@
+## v1.0.51+52
+- **Sửa lỗi GitHub Actions đầy dung lượng Artifact (`storage quota has been hit`)**:
+  - Gỡ bỏ bước `Upload APK Artifact` dư thừa trong `.github/workflows/build.yml` và chỉ phát hành trực tiếp file APK lên **GitHub Releases** (không tốn hạn mức 500 MB Actions Artifact, tránh lỗi build khi tài khoản đầy quota).
+
 ## v1.0.50+51
 - **Cảnh báo riêng khi Google Drive đầy dung lượng (`storageQuotaExceeded`)**:
   - Tự động phát hiện lỗi Google Drive hết bộ nhớ (HTTP 403) cả khi đồng bộ ngầm lẫn đồng bộ thủ công.
