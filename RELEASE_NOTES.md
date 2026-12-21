@@ -1,3 +1,26 @@
+## v1.0.47+48
+- **Chống ấn nhầm khi sửa giờ phòng & nhân viên**:
+  - Hộp thoại chỉnh giờ hiển thị rõ **Giờ cũ → Giờ mới**, khóa chạm ngoài (`barrierDismissible: false`), chỉ bật nút **Xác nhận** khi thời gian thực sự thay đổi.
+  - Thêm bước hộp thoại **Xác nhận / Hủy** đối chiếu trực tiếp giờ cũ và giờ mới trước khi lưu giờ phòng và giờ nhân viên.
+
+## v1.0.46+47
+- **Thêm tùy chọn bật/tắt sửa giờ phòng & nhân viên trong Cài đặt**:
+  - Thêm công tắc **"Cho phép sửa giờ phòng & nhân viên"** (`allowEditSessionTime`, đồng bộ Google Drive) trong mục Cài đặt tính tiền.
+  - Khi tắt, toàn bộ nút sửa giờ vào phòng, sửa giờ nhân viên và sửa giờ trong hộp thoại thanh toán sẽ được ẩn gọn để tránh nhân viên tự ý chỉnh giờ.
+
+## v1.0.45+46
+- **Sửa lỗi tính tiền theo phút/giây & thêm tùy chọn làm tròn tiền trong Cài đặt**:
+  - Bỏ ép cứng làm tròn 1.000đ để chế độ **Theo giây** và **Theo phút** nhảy tiền chính xác từng đồng mượt mà.
+  - Thêm mục **Làm tròn tiền thanh toán (tối thiểu 1.000đ)** trong Cài đặt (bật/tắt tùy ý, cho phép tự nhập mức làm tròn như 1.000đ, 2.000đ, 5.000đ, 10.000đ và đồng bộ Google Drive).
+- **Cho phép chủ quán sửa thời gian linh hoạt (Phòng, Nhân viên & Thanh toán)**:
+  - Sửa **Giờ bắt đầu** trực tiếp cho cả **Phòng** và **Nhân viên** (hỗ trợ chỉnh lùi khi quên mở giờ hoặc chỉnh sau hiện tại để làm tròn giờ bắt đầu; nhân viên đã chốt ca sửa được cả giờ vào/ra).
+  - Cho phép sửa **Giờ vào** và **Giờ ra (chốt tiền)** ngay trong hộp thoại **Thanh toán** (kèm nút trừ nhanh `-30p`, `-15p`, `-10p`, `-5p`, `Bây giờ`) và tự tính lại tiền tức thì.
+
+## v1.0.44+45
+- **Chốt cứng thời điểm thanh toán (`checkoutTime`)**: Hóa đơn in ra khớp 100% số tiền và thời lượng hiển thị trên hộp thoại thanh toán, không còn bị nhảy thêm giờ/block khi thu ngân dừng nhập thông tin.
+- **Chuẩn hóa nhập tiền kiểu Việt Nam (`parseVndInput`)**: Hỗ trợ gõ dấu chấm hoặc dấu phẩy phân cách hàng nghìn (ví dụ `50.000`, `1.500.000`) cho Giảm giá, Phụ thu, Giá phòng/nhân viên/đồ ăn và chặn số âm.
+- **Chống bấm đúp tạo trùng phiên / trùng hóa đơn**: Kiểm tra trạng thái `active` ngay trong SQLite transaction khi mở phòng và chốt thanh toán, đồng thời khóa nút khi đang xử lý.
+
 ## v1.0.43+44
 - **Đổi tiêu đề & thông báo cập nhật thân thiện hơn**: Sửa *"Buộc cập nhật ứng dụng"* thành **"Cập nhật ứng dụng"** trên màn hình cập nhật và thông báo hệ thống.
 - **Chỉ hiển thị thay đổi mới nhất**: Tự động lọc nội dung cập nhật trong app và trên GitHub Release để chỉ hiện phần thay đổi của phiên bản mới nhất, không hiển thị dài danh sách các bản cũ.

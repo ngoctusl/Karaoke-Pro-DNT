@@ -45,6 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _lanPortCtrl;
   late TextEditingController _roomLimitCtrl;
   late TextEditingController _staffLimitCtrl;
+  late TextEditingController _priceRoundingCtrl;
 
   bool _printingTest = false;
   bool _scanningBt = false;
@@ -62,6 +63,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _lanPortCtrl = TextEditingController(text: _s.printerLanPort.toString());
     _roomLimitCtrl = TextEditingController(text: (_s.roomOvertimeMinutes / 60).toStringAsFixed(1));
     _staffLimitCtrl = TextEditingController(text: (_s.staffOvertimeMinutes / 60).toStringAsFixed(1));
+    _priceRoundingCtrl = TextEditingController(text: _s.priceRoundingStep.toString());
   }
 
   @override
@@ -75,6 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _lanPortCtrl.dispose();
     _roomLimitCtrl.dispose();
     _staffLimitCtrl.dispose();
+    _priceRoundingCtrl.dispose();
     super.dispose();
   }
 
@@ -82,6 +85,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final roomHours = double.tryParse(_roomLimitCtrl.text.replaceAll(',', '.').trim()) ?? 2.0;
     final staffHours = double.tryParse(_staffLimitCtrl.text.replaceAll(',', '.').trim()) ?? 2.0;
     final lanPort = int.tryParse(_lanPortCtrl.text.trim()) ?? 9100;
+    final parsedStep = parseVndInput(_priceRoundingCtrl.text).round();
+    final safeStep = parsedStep < 1000 ? 1000 : parsedStep.clamp(1000, 1000000);
 
     return _s.copyWith(
       shopName: _shopNameCtrl.text.trim().isEmpty ? 'KARAOKE PRO - DNT' : _shopNameCtrl.text.trim(),
@@ -93,6 +98,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       printerLanPort: lanPort,
       roomOvertimeMinutes: (roomHours * 60).round().clamp(5, 1440),
       staffOvertimeMinutes: (staffHours * 60).round().clamp(5, 1440),
+      priceRoundingStep: safeStep,
     );
   }
 
@@ -992,6 +998,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'Áp dụng cho Phòng & Nhân viên có đơn vị tính là "giờ". Các mục chọn đơn vị "lượt", "phút" hoặc "block" trong Danh mục sẽ tính trực tiếp theo đúng đơn vị đó.',
                 style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
               ),
+              const Divider(height: 22),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Cho phép sửa giờ phòng & nhân viên',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Cho phép chỉnh giờ vào phòng, giờ vào/ra nhân viên và giờ chốt thanh toán',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: _s.allowEditSessionTime,
+                onChanged: (v) => setState(() => _s = _s.copyWith(allowEditSessionTime: v)),
+              ),
+              const Divider(height: 16),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Làm tròn tiền thanh toán (tối thiểu 1.000đ)',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  _s.enablePriceRounding
+                      ? 'Đang làm tròn theo bội số ${formatVnd(_s.priceRoundingStep < 1000 ? 1000 : _s.priceRoundingStep)}'
+                      : 'Đang tắt: tính chính xác từng đồng (nhảy mượt theo phút/giây)',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                value: _s.enablePriceRounding,
+                onChanged: (v) => setState(() => _s = _s.copyWith(enablePriceRounding: v)),
+              ),
+              if (_s.enablePriceRounding) ...[
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _priceRoundingCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Mức làm tròn (VNĐ, tối thiểu 1.000)',
+                    helperText: 'Ví dụ: 1000, 2000, 5000, 10000',
+                    isDense: true,
+                  ),
+                  onChanged: (val) {
+                    final parsed = parseVndInput(val).round();
+                    if (parsed >= 1000) {
+                      setState(() => _s = _s.copyWith(priceRoundingStep: parsed.clamp(1000, 1000000)));
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [1000, 2000, 5000, 10000].map((step) {
+                    final selected = _s.priceRoundingStep == step;
+                    return ChoiceChip(
+                      label: Text(formatVnd(step)),
+                      selected: selected,
+                      onSelected: (_) {
+                        setState(() {
+                          _s = _s.copyWith(priceRoundingStep: step);
+                          _priceRoundingCtrl.text = step.toString();
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
             ],
           ),
 

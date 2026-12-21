@@ -123,8 +123,8 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     );
 
     if (saved == true) {
-      final rate = double.tryParse(rateCtrl.text.replaceAll(',', '').trim()) ?? 0;
-      final depr = double.tryParse(deprCtrl.text.replaceAll(',', '').trim()) ?? 0;
+      final rate = parseVndInput(rateCtrl.text);
+      final depr = parseVndInput(deprCtrl.text);
       await DatabaseService.instance.saveRoom(KaraokeRoom(
         id: existing?.id,
         name: nameCtrl.text.trim(),
@@ -218,8 +218,8 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     );
 
     if (saved == true) {
-      final rate = double.tryParse(rateCtrl.text.replaceAll(',', '').trim()) ?? 0;
-      final hire = double.tryParse(hireCtrl.text.replaceAll(',', '').trim()) ?? 0;
+      final rate = parseVndInput(rateCtrl.text);
+      final hire = parseVndInput(hireCtrl.text);
       await DatabaseService.instance.saveStaff(StaffMember(
         id: existing?.id,
         name: nameCtrl.text.trim(),
@@ -291,9 +291,9 @@ class _CatalogTabState extends State<CatalogTab> with SingleTickerProviderStateM
     );
 
     if (saved == true) {
-      final price = double.tryParse(priceCtrl.text.replaceAll(',', '').trim()) ?? 0;
-      final cost = double.tryParse(costCtrl.text.replaceAll(',', '').trim()) ?? 0;
-      final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+      final price = parseVndInput(priceCtrl.text);
+      final cost = parseVndInput(costCtrl.text);
+      final qty = (int.tryParse(qtyCtrl.text.replaceAll(RegExp(r'[.,\s]'), '').trim()) ?? 0).clamp(0, 999999);
       await DatabaseService.instance.saveMenuItem(MenuItemModel(
         id: existing?.id,
         name: nameCtrl.text.trim(),

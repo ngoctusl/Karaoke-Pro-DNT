@@ -58,6 +58,9 @@ class SettingsService {
       staffOvertimeMinutes: p.getInt('staff_overtime_minutes') ?? 120,
       billingRoundingMode: p.getString('billing_rounding_mode') ?? 'exact',
       staffBillingRoundingMode: p.getString('staff_billing_rounding_mode') ?? 'exact',
+      enablePriceRounding: p.getBool('enable_price_rounding') ?? false,
+      priceRoundingStep: (p.getInt('price_rounding_step') ?? 1000).clamp(1000, 1000000),
+      allowEditSessionTime: p.getBool('allow_edit_session_time') ?? true,
       autoDownloadUpdate: true,
       updateRepo: kDefaultGitHubRepo,
       autoBackupGoogleDrive: true,
@@ -107,6 +110,9 @@ class SettingsService {
     await p.setInt('staff_overtime_minutes', s.staffOvertimeMinutes);
     await p.setString('billing_rounding_mode', s.billingRoundingMode);
     await p.setString('staff_billing_rounding_mode', s.staffBillingRoundingMode);
+    await p.setBool('enable_price_rounding', s.enablePriceRounding);
+    await p.setInt('price_rounding_step', s.priceRoundingStep < 1000 ? 1000 : s.priceRoundingStep);
+    await p.setBool('allow_edit_session_time', s.allowEditSessionTime);
     await p.setBool('auto_download_update', true);
     await p.setString('update_repo', kDefaultGitHubRepo);
     await p.setBool('auto_backup_google_drive', true);
@@ -149,6 +155,9 @@ class SettingsService {
         'staff_overtime_minutes': _current.staffOvertimeMinutes,
         'billing_rounding_mode': _current.billingRoundingMode,
         'staff_billing_rounding_mode': _current.staffBillingRoundingMode,
+        'enable_price_rounding': _current.enablePriceRounding,
+        'price_rounding_step': _current.priceRoundingStep,
+        'allow_edit_session_time': _current.allowEditSessionTime,
       };
 
   Future<bool> applyFromSyncMap(Map<String, dynamic> map, String remoteUpdatedAt) async {
@@ -229,6 +238,15 @@ class SettingsService {
       staffBillingRoundingMode: map['staff_billing_rounding_mode'] is String
           ? map['staff_billing_rounding_mode'] as String
           : _current.staffBillingRoundingMode,
+      enablePriceRounding: map['enable_price_rounding'] is bool
+          ? map['enable_price_rounding'] as bool
+          : _current.enablePriceRounding,
+      priceRoundingStep: map['price_rounding_step'] is num
+          ? (map['price_rounding_step'] as num).toInt().clamp(1000, 1000000)
+          : _current.priceRoundingStep,
+      allowEditSessionTime: map['allow_edit_session_time'] is bool
+          ? map['allow_edit_session_time'] as bool
+          : _current.allowEditSessionTime,
       autoDownloadUpdate: true,
       updateRepo: kDefaultGitHubRepo,
       autoBackupGoogleDrive: true,

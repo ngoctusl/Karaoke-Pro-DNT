@@ -664,6 +664,9 @@ class AppSettings {
   final int staffOvertimeMinutes;
   final String billingRoundingMode; // 'hour' | 'exact' | 'second' | 'block15' | 'block30' | 'min60'
   final String staffBillingRoundingMode;
+  final bool enablePriceRounding;
+  final int priceRoundingStep;
+  final bool allowEditSessionTime;
   final bool autoDownloadUpdate;
   final String updateRepo;
   final bool autoBackupGoogleDrive;
@@ -706,10 +709,16 @@ class AppSettings {
     this.staffOvertimeMinutes = 120,
     this.billingRoundingMode = 'exact',
     this.staffBillingRoundingMode = 'exact',
+    this.enablePriceRounding = false,
+    this.priceRoundingStep = 1000,
+    this.allowEditSessionTime = true,
     this.autoDownloadUpdate = true,
     this.updateRepo = 'ngoctusl/Karaoke-Pro-DNT',
     this.autoBackupGoogleDrive = true,
   });
+
+  int get effectivePriceRoundingStep =>
+      enablePriceRounding ? (priceRoundingStep < 1000 ? 1000 : priceRoundingStep) : 0;
 
   AppSettings copyWith({
     String? shopName,
@@ -749,6 +758,9 @@ class AppSettings {
     int? staffOvertimeMinutes,
     String? billingRoundingMode,
     String? staffBillingRoundingMode,
+    bool? enablePriceRounding,
+    int? priceRoundingStep,
+    bool? allowEditSessionTime,
     bool? autoDownloadUpdate,
     String? updateRepo,
     bool? autoBackupGoogleDrive,
@@ -791,6 +803,9 @@ class AppSettings {
       staffOvertimeMinutes: staffOvertimeMinutes ?? this.staffOvertimeMinutes,
       billingRoundingMode: billingRoundingMode ?? this.billingRoundingMode,
       staffBillingRoundingMode: staffBillingRoundingMode ?? this.staffBillingRoundingMode,
+      enablePriceRounding: enablePriceRounding ?? this.enablePriceRounding,
+      priceRoundingStep: priceRoundingStep ?? this.priceRoundingStep,
+      allowEditSessionTime: allowEditSessionTime ?? this.allowEditSessionTime,
       autoDownloadUpdate: autoDownloadUpdate ?? this.autoDownloadUpdate,
       updateRepo: updateRepo ?? this.updateRepo,
       autoBackupGoogleDrive: autoBackupGoogleDrive ?? this.autoBackupGoogleDrive,

@@ -38,6 +38,24 @@ String formatMinutesVi(int totalMinutes) {
   return formatDurationVi(Duration(minutes: totalMinutes < 0 ? 0 : totalMinutes));
 }
 
+/// Returns consistent rounded-up minutes used across checkout preview and invoices.
+int billableDurationMinutes(Duration d) {
+  final secs = d.inSeconds;
+  if (secs <= 0) return 0;
+  return (secs / 60).ceil();
+}
+
+/// Parses Vietnamese currency inputs like "50.000", "50,000", "1.500.000đ" safely
+/// and rejects negative values.
+double parseVndInput(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.startsWith('-')) return 0;
+  final digitsOnly = trimmed.replaceAll(RegExp(r'[.,\sđ₫vVnNdD]'), '');
+  if (digitsOnly.isEmpty) return 0;
+  final val = double.tryParse(digitsOnly) ?? 0;
+  return val < 0 ? 0 : val;
+}
+
 /// Calculates hourly fee based on billing rounding mode:
 /// - 'hour': round up to full hour (crossing 1:00:00 -> bills 2 hours)
 /// - 'exact': round up to full minute (crossing 0:01:00 -> bills 2 minutes)
@@ -50,14 +68,16 @@ double calculateHourlyCharge(
   double hourlyRate,
   String roundingMode, {
   String unit = 'giờ',
+  int roundingStep = 0,
 }) {
   if (hourlyRate <= 0) return 0;
   final normalizedUnit = unit.trim().toLowerCase();
 
   // Fixed flat fee per visit/shift regardless of duration
   if (normalizedUnit == 'lượt') {
-    if (hourlyRate >= 1000) {
-      return (hourlyRate / 1000).round() * 1000.0;
+    if (roundingStep >= 1000) {
+      final rounded = (hourlyRate / roundingStep).round() * roundingStep.toDouble();
+      return rounded < roundingStep ? roundingStep.toDouble() : rounded;
     }
     return hourlyRate.roundToDouble();
   }
@@ -101,9 +121,11 @@ double calculateHourlyCharge(
     rawAmount = (billableMinutes / 60.0) * hourlyRate;
   }
 
-  // Round to nearest 1,000 VND for practical cash checkout if >= 1000, else nearest 1
-  if (rawAmount >= 1000) {
-    return (rawAmount / 1000).round() * 1000.0;
+  // Optional currency rounding (minimum 1,000 VND step when enabled in Settings).
+  // When roundingStep < 1000 (default 0), returns exact VND so second/minute modes tick smoothly.
+  if (roundingStep >= 1000 && rawAmount > 0) {
+    final rounded = (rawAmount / roundingStep).round() * roundingStep.toDouble();
+    return rounded < roundingStep ? roundingStep.toDouble() : rounded;
   }
   return rawAmount.roundToDouble();
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
+import '../services/overtime_monitor.dart';
 import '../services/settings_service.dart';
 import '../services/vip_service.dart';
 import '../utils/formatters.dart';
@@ -20,6 +21,7 @@ class RoomDetailScreen extends StatefulWidget {
 
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
   ActiveSessionDetail? _detail;
+  bool _isCheckingOut = false;
   List<StaffMember> _allStaff = [];
   List<MenuItemModel> _allItems = [];
   Set<int> _busyStaffIds = {};
@@ -296,27 +298,277 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     }
   }
 
+  Future<DateTime?> _pickDateTime({
+    required DateTime initial,
+    required String title,
+    String? helper,
+  }) async {
+    DateTime picked = initial;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final changed = picked.year != initial.year ||
+              picked.month != initial.month ||
+              picked.day != initial.day ||
+              picked.hour != initial.hour ||
+              picked.minute != initial.minute;
+          return AlertDialog(
+          title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (helper != null) ...[
+                  Text(helper, style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
+                  const SizedBox(height: 10),
+                ],
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFC7D2FE)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Giờ cũ: ${formatDateTime(initial)}',
+                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Giờ mới: ${formatDateTime(picked)}',
+                            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF1E1B4B)),
+                          ),
+                        ],
+                      ),
+                      const Icon(Icons.schedule_rounded, color: Color(0xFF4F46E5)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final d = await showDatePicker(
+                            context: ctx,
+                            initialDate: picked,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2100),
+                          );
+                          if (d != null) {
+                            setLocal(() {
+                              picked = DateTime(d.year, d.month, d.day, picked.hour, picked.minute);
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                        label: const Text('Chọn ngày'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () async {
+                          final t = await showTimePicker(
+                            context: ctx,
+                            initialTime: TimeOfDay.fromDateTime(picked),
+                            builder: (c, child) => MediaQuery(
+                              data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
+                              child: child!,
+                            ),
+                          );
+                          if (t != null) {
+                            setLocal(() {
+                              picked = DateTime(picked.year, picked.month, picked.day, t.hour, t.minute);
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.access_time_rounded, size: 16),
+                        label: const Text('Chọn giờ'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text('Điều chỉnh nhanh:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final mins in [-30, -15, -10, -5, 5, 10, 15, 30])
+                      ActionChip(
+                        label: Text(mins > 0 ? '+${mins}p' : '${mins}p', style: const TextStyle(fontSize: 12)),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setLocal(() => picked = picked.add(Duration(minutes: mins))),
+                      ),
+                    ActionChip(
+                      label: const Text('Bây giờ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setLocal(() => picked = DateTime.now()),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+            FilledButton(
+              onPressed: changed ? () => Navigator.of(ctx).pop(true) : null,
+              child: const Text('Xác nhận'),
+            ),
+          ],
+        );
+        },
+      ),
+    );
+    return ok == true ? picked : null;
+  }
+
+  Future<void> _editRoomStartTime() async {
+    final detail = _detail;
+    if (detail == null || detail.session.id == null) return;
+    final picked = await _pickDateTime(
+      initial: detail.session.startTime,
+      title: 'Sửa giờ bắt đầu phòng',
+      helper: 'Có thể chỉnh lùi (nếu quên mở giờ) hoặc chỉnh tiến sau hiện tại để làm tròn giờ bắt đầu.',
+    );
+    if (picked == null) return;
+    if (!mounted) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận đổi giờ phòng'),
+        content: Text(
+          'Đổi giờ bắt đầu ${detail.session.roomName}:\n'
+          '• Giờ cũ: ${formatDateTime(detail.session.startTime)}\n'
+          '• Giờ mới: ${formatDateTime(picked)}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Xác nhận')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    await DatabaseService.instance.updateSessionStartTime(detail.session.id!, picked);
+    OvertimeMonitor.instance.resetNotifiedKeys();
+    await _loadData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Đã đổi giờ bắt đầu phòng thành ${formatDateTime(picked)}')),
+    );
+  }
+
+  Future<void> _editStaffTimes(SessionStaffEntry st) async {
+    if (st.id == null) return;
+    if (st.isWorking) {
+      final picked = await _pickDateTime(
+        initial: st.startTime,
+        title: 'Sửa giờ vào - ${st.staffName}',
+        helper: 'Có thể chỉnh lùi hoặc chỉnh sau hiện tại để làm tròn giờ bắt đầu ca.',
+      );
+      if (picked == null) return;
+      if (!mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Xác nhận đổi giờ nhân viên'),
+          content: Text(
+            'Đổi giờ bắt đầu của ${st.staffName}:\n'
+            '• Giờ cũ: ${formatDateTime(st.startTime)}\n'
+            '• Giờ mới: ${formatDateTime(picked)}',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Xác nhận')),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+      await DatabaseService.instance.updateStaffShiftTimes(st.id!, startTime: picked);
+      OvertimeMonitor.instance.resetNotifiedKeys();
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đã đổi giờ vào của ${st.staffName} thành ${formatDateTime(picked)}')),
+      );
+      return;
+    }
+
+    DateTime sTime = st.startTime;
+    DateTime eTime = st.endTime ?? DateTime.now();
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('Sửa giờ ca - ${st.staffName}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Giờ bắt đầu', style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
+                subtitle: Text(formatDateTime(sTime), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final p = await _pickDateTime(initial: sTime, title: 'Chọn giờ bắt đầu');
+                    if (p != null) setLocal(() => sTime = p);
+                  },
+                  child: const Text('Sửa'),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Giờ kết thúc', style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
+                subtitle: Text(formatDateTime(eTime), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final p = await _pickDateTime(initial: eTime, title: 'Chọn giờ kết thúc');
+                    if (p != null) setLocal(() => eTime = p);
+                  },
+                  child: const Text('Sửa'),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Xác nhận')),
+          ],
+        ),
+      ),
+    );
+    if (saved == true) {
+      await DatabaseService.instance.updateStaffShiftTimes(st.id!, startTime: sTime, endTime: eTime);
+      await _loadData();
+    }
+  }
+
   Future<void> _showCheckoutDialog() async {
     final detail = _detail;
-    if (detail == null) return;
+    if (detail == null || _isCheckingOut) return;
     final settings = SettingsService.instance.current;
-    final now = DateTime.now();
+    final priceStep = settings.effectivePriceRoundingStep;
+    DateTime selectedStart = detail.session.startTime;
+    DateTime selectedEnd = DateTime.now();
 
-    final roomTotal = calculateHourlyCharge(
-      detail.session.elapsed(now),
-      detail.session.hourlyRate,
-      settings.billingRoundingMode,
-      unit: detail.session.unit,
-    );
-    double staffTotal = 0;
-    for (final s in detail.staffEntries) {
-      staffTotal += calculateHourlyCharge(
-        s.elapsed(now),
-        s.hourlyRate,
-        settings.staffBillingRoundingMode,
-        unit: s.unit,
-      );
-    }
     double itemsTotal = 0;
     for (final it in detail.itemEntries) {
       itemsTotal += it.lineTotal;
@@ -330,10 +582,34 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
     final confirmed = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) {
-          final discount = double.tryParse(discountCtrl.text.replaceAll(',', '').trim()) ?? 0;
-          final surcharge = double.tryParse(surchargeCtrl.text.replaceAll(',', '').trim()) ?? 0;
+          final rawRoomDiff = selectedEnd.difference(selectedStart);
+          final roomDur = rawRoomDiff.isNegative ? Duration.zero : rawRoomDiff;
+          final roomTotal = calculateHourlyCharge(
+            roomDur,
+            detail.session.hourlyRate,
+            settings.billingRoundingMode,
+            unit: detail.session.unit,
+            roundingStep: priceStep,
+          );
+          double staffTotal = 0;
+          for (final s in detail.staffEntries) {
+            final sEnd = s.endTime ?? selectedEnd;
+            final sDiff = sEnd.difference(s.startTime);
+            final sDur = sDiff.isNegative ? Duration.zero : sDiff;
+            staffTotal += calculateHourlyCharge(
+              sDur,
+              s.hourlyRate,
+              settings.staffBillingRoundingMode,
+              unit: s.unit,
+              roundingStep: priceStep,
+            );
+          }
+
+          final discount = parseVndInput(discountCtrl.text);
+          final surcharge = parseVndInput(surchargeCtrl.text);
           final grand = (roomTotal + staffTotal + itemsTotal - discount + surcharge).clamp(0, double.infinity);
 
           return AlertDialog(
@@ -343,7 +619,97 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _summaryRow('Thời gian hát', formatDurationVi(detail.session.elapsed(now))),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF9FAFB),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Giờ vào: ${formatDateTime(selectedStart)}',
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            if (settings.allowEditSessionTime)
+                              TextButton(
+                                onPressed: () async {
+                                  final p = await _pickDateTime(
+                                    initial: selectedStart,
+                                    title: 'Sửa giờ bắt đầu phòng',
+                                  );
+                                  if (p != null) setLocal(() => selectedStart = p);
+                                },
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Sửa', style: TextStyle(fontSize: 12)),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Giờ ra: ${formatDateTime(selectedEnd)}',
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF4F46E5)),
+                              ),
+                            ),
+                            if (settings.allowEditSessionTime)
+                              TextButton(
+                                onPressed: () async {
+                                  final p = await _pickDateTime(
+                                    initial: selectedEnd,
+                                    title: 'Sửa giờ kết thúc (tính tiền)',
+                                  );
+                                  if (p != null) setLocal(() => selectedEnd = p);
+                                },
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Sửa', style: TextStyle(fontSize: 12)),
+                              ),
+                          ],
+                        ),
+                        if (settings.allowEditSessionTime) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final mins in [-30, -15, -10, -5])
+                                ActionChip(
+                                  label: Text('${mins}p', style: const TextStyle(fontSize: 11)),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => setLocal(() => selectedEnd = selectedEnd.add(Duration(minutes: mins))),
+                                ),
+                              ActionChip(
+                                label: const Text('Bây giờ', style: TextStyle(fontSize: 11)),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => setLocal(() => selectedEnd = DateTime.now()),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _summaryRow('Thời gian hát', formatMinutesVi(billableDurationMinutes(roomDur))),
                   _summaryRow('Tiền phòng', formatVnd(roomTotal)),
                   _summaryRow('Tiền nhân viên (${detail.staffEntries.length} lượt)', formatVnd(staffTotal)),
                   _summaryRow('Tiền đồ ăn / uống', formatVnd(itemsTotal)),
@@ -438,19 +804,34 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
     if (confirmed != true) return;
 
-    final discount = double.tryParse(discountCtrl.text.replaceAll(',', '').trim()) ?? 0;
-    final surcharge = double.tryParse(surchargeCtrl.text.replaceAll(',', '').trim()) ?? 0;
-    final invoice = await DatabaseService.instance.checkoutSession(
-      detail: detail,
-      roundingMode: settings.billingRoundingMode,
-      staffRoundingMode: settings.staffBillingRoundingMode,
-      createdByEmail: AuthService.instance.currentUser?.email ?? 'local',
-      discount: discount,
-      surcharge: surcharge,
-      customerName: customerNameCtrl.text.trim(),
-      customerContact: customerContactCtrl.text.trim(),
-      note: noteCtrl.text.trim(),
-    );
+    final discount = parseVndInput(discountCtrl.text);
+    final surcharge = parseVndInput(surchargeCtrl.text);
+    setState(() => _isCheckingOut = true);
+    late final InvoiceRecord invoice;
+    try {
+      invoice = await DatabaseService.instance.checkoutSession(
+        detail: detail,
+        roundingMode: settings.billingRoundingMode,
+        staffRoundingMode: settings.staffBillingRoundingMode,
+        createdByEmail: AuthService.instance.currentUser?.email ?? 'local',
+        discount: discount,
+        surcharge: surcharge,
+        customerName: customerNameCtrl.text.trim(),
+        customerContact: customerContactCtrl.text.trim(),
+        note: noteCtrl.text.trim(),
+        startTimeOverride: selectedStart,
+        checkoutTime: selectedEnd,
+        priceRoundingStep: priceStep,
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isCheckingOut = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể thanh toán: $e')),
+        );
+      }
+      return;
+    }
 
     if (!mounted) return;
     if (settings.autoPromptPrintAfterCheckout) {
@@ -500,6 +881,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       detail.session.hourlyRate,
       settings.billingRoundingMode,
       unit: detail.session.unit,
+      roundingStep: settings.effectivePriceRoundingStep,
     );
     double staffTotal = 0;
     for (final s in detail.staffEntries) {
@@ -508,6 +890,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         s.hourlyRate,
         settings.staffBillingRoundingMode,
         unit: s.unit,
+        roundingStep: settings.effectivePriceRoundingStep,
       );
     }
     double itemsTotal = 0;
@@ -569,16 +952,48 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Giờ vào: ${formatTime(detail.session.startTime)}',
-                      style: TextStyle(color: cs.onPrimary.withAlpha(220), fontSize: 13),
-                    ),
+                    if (settings.allowEditSessionTime)
+                      InkWell(
+                        onTap: _editRoomStartTime,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(35),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Giờ vào: ${formatTime(detail.session.startTime)}',
+                                style: TextStyle(color: cs.onPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(width: 5),
+                              Icon(Icons.edit_rounded, size: 14, color: cs.onPrimary),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        'Giờ vào: ${formatTime(detail.session.startTime)}',
+                        style: TextStyle(color: cs.onPrimary.withAlpha(220), fontSize: 13),
+                      ),
                     Text(
                       '${formatVnd(detail.session.hourlyRate)}/${detail.session.unit}',
                       style: TextStyle(color: cs.onPrimary.withAlpha(220), fontSize: 13),
                     ),
                   ],
                 ),
+                if (detail.session.startTime.isAfter(_now))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Chờ đến ${formatDateTime(detail.session.startTime)} mới bắt đầu tính giờ',
+                      style: TextStyle(color: cs.onPrimary.withAlpha(230), fontSize: 12, fontStyle: FontStyle.italic),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -727,6 +1142,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                 st.hourlyRate,
                 settings.staffBillingRoundingMode,
                 unit: st.unit,
+                roundingStep: settings.effectivePriceRoundingStep,
               );
               final stOvertime = st.isWorking &&
                   settings.enableStaffOvertimeAlert &&
@@ -773,14 +1189,27 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                         ),
                     ],
                   ),
-                  trailing: st.isWorking
-                      ? OutlinedButton(
-                          onPressed: () => _confirmEndStaffShift(st),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: cs.error,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                          ),
-                          child: const Text('Bớt / Chốt'),
+                  trailing: (settings.allowEditSessionTime || st.isWorking)
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (settings.allowEditSessionTime)
+                              IconButton(
+                                tooltip: 'Sửa giờ',
+                                icon: const Icon(Icons.edit_calendar_rounded, size: 19, color: Color(0xFF4F46E5)),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => _editStaffTimes(st),
+                              ),
+                            if (st.isWorking)
+                              OutlinedButton(
+                                onPressed: () => _confirmEndStaffShift(st),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: cs.error,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                ),
+                                child: const Text('Bớt / Chốt'),
+                              ),
+                          ],
                         )
                       : null,
                 ),

@@ -499,6 +499,16 @@ class DatabaseService {
     final db = await database;
     final now = DateTime.now();
     final newId = await db.transaction((txn) async {
+      final existingActive = await txn.query(
+        'room_sessions',
+        columns: ['id'],
+        where: 'room_id = ? AND status = ?',
+        whereArgs: [room.id, 'active'],
+        limit: 1,
+      );
+      if (existingActive.isNotEmpty) {
+        return (existingActive.first['id'] as num).toInt();
+      }
       final upd = _nowIso();
       final sessionId = await txn.insert('room_sessions', {
         'room_id': room.id,
@@ -603,6 +613,40 @@ class DatabaseService {
     await db.update(
       'session_staff',
       {'end_time': DateTime.now().toIso8601String(), 'updated_at': _nowIso()},
+      where: 'id = ?',
+      whereArgs: [sessionStaffEntryId],
+    );
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+  }
+
+  Future<void> updateSessionStartTime(int sessionId, DateTime newStartTime) async {
+    final db = await database;
+    await db.update(
+      'room_sessions',
+      {'start_time': newStartTime.toIso8601String(), 'updated_at': _nowIso()},
+      where: 'id = ?',
+      whereArgs: [sessionId],
+    );
+    DriveSyncService.instance.triggerAutoBackupIfEnabled();
+  }
+
+  Future<void> updateStaffShiftTimes(
+    int sessionStaffEntryId, {
+    DateTime? startTime,
+    DateTime? endTime,
+  }) async {
+    final db = await database;
+    final updates = <String, Object?>{'updated_at': _nowIso()};
+    if (startTime != null) {
+      updates['start_time'] = startTime.toIso8601String();
+    }
+    if (endTime != null) {
+      updates['end_time'] = endTime.toIso8601String();
+    }
+    if (updates.length <= 1) return;
+    await db.update(
+      'session_staff',
+      updates,
       where: 'id = ?',
       whereArgs: [sessionStaffEntryId],
     );
@@ -719,13 +763,32 @@ class DatabaseService {
     String customerName = '',
     String customerContact = '',
     String note = '',
+    DateTime? startTimeOverride,
+    DateTime? checkoutTime,
+    int priceRoundingStep = 0,
   }) async {
     final db = await database;
-    final now = DateTime.now();
+    final now = checkoutTime ?? DateTime.now();
+    final effStart = startTimeOverride ?? detail.session.startTime;
+    final safeDiscount = discount < 0 ? 0.0 : discount;
+    final safeSurcharge = surcharge < 0 ? 0.0 : surcharge;
 
-    final roomDuration = detail.session.elapsed(now);
-    final roomTotal = calculateHourlyCharge(roomDuration, detail.session.hourlyRate, roundingMode, unit: detail.session.unit);
-    final roomCost = calculateHourlyCharge(roomDuration, detail.session.depreciationRatePerHour, roundingMode, unit: detail.session.unit);
+    final rawRoomDiff = now.difference(effStart);
+    final roomDuration = rawRoomDiff.isNegative ? Duration.zero : rawRoomDiff;
+    final roomTotal = calculateHourlyCharge(
+      roomDuration,
+      detail.session.hourlyRate,
+      roundingMode,
+      unit: detail.session.unit,
+      roundingStep: priceRoundingStep,
+    );
+    final roomCost = calculateHourlyCharge(
+      roomDuration,
+      detail.session.depreciationRatePerHour,
+      roundingMode,
+      unit: detail.session.unit,
+      roundingStep: priceRoundingStep,
+    );
 
     final List<InvoiceStaffSnapshot> staffSnapshots = [];
     double staffTotal = 0;
@@ -734,8 +797,20 @@ class DatabaseService {
     for (final s in detail.staffEntries) {
       final end = s.endTime ?? now;
       final dur = end.difference(s.startTime).isNegative ? Duration.zero : end.difference(s.startTime);
-      final fee = calculateHourlyCharge(dur, s.hourlyRate, effStaffRounding, unit: s.unit);
-      final cost = calculateHourlyCharge(dur, s.hireRatePerHour, effStaffRounding, unit: s.unit);
+      final fee = calculateHourlyCharge(
+        dur,
+        s.hourlyRate,
+        effStaffRounding,
+        unit: s.unit,
+        roundingStep: priceRoundingStep,
+      );
+      final cost = calculateHourlyCharge(
+        dur,
+        s.hireRatePerHour,
+        effStaffRounding,
+        unit: s.unit,
+        roundingStep: priceRoundingStep,
+      );
       staffTotal += fee;
       staffCost += cost;
       staffSnapshots.add(InvoiceStaffSnapshot(
@@ -745,7 +820,7 @@ class DatabaseService {
         hireRatePerHour: s.hireRatePerHour,
         startTime: s.startTime,
         endTime: end,
-        durationMinutes: (dur.inSeconds / 60).ceil(),
+        durationMinutes: billableDurationMinutes(dur),
         total: fee,
         costTotal: cost,
       ));
@@ -771,7 +846,7 @@ class DatabaseService {
       ));
     }
 
-    final grandTotal = (roomTotal + staffTotal + itemsTotal - discount + surcharge).clamp(0, double.infinity).toDouble();
+    final grandTotal = (roomTotal + staffTotal + itemsTotal - safeDiscount + safeSurcharge).clamp(0, double.infinity).toDouble();
     final totalCost = roomCost + staffCost + itemsCost;
     final netProfit = grandTotal - totalCost;
     final code = 'HD${DateFormat('yyMMddHHmmss').format(now)}';
@@ -782,9 +857,9 @@ class DatabaseService {
       roomId: detail.session.roomId,
       roomName: detail.session.roomName,
       roomHourlyRate: detail.session.hourlyRate,
-      startTime: detail.session.startTime,
+      startTime: effStart,
       endTime: now,
-      durationMinutes: (roomDuration.inSeconds / 60).ceil(),
+      durationMinutes: billableDurationMinutes(roomDuration),
       roomTotal: roomTotal,
       staffTotal: staffTotal,
       itemsTotal: itemsTotal,
@@ -793,8 +868,8 @@ class DatabaseService {
       itemsCost: itemsCost,
       totalCost: totalCost,
       netProfit: netProfit,
-      discount: discount,
-      surcharge: surcharge,
+      discount: safeDiscount,
+      surcharge: safeSurcharge,
       grandTotal: grandTotal,
       staffItems: staffSnapshots,
       consumedItems: itemSnapshots,
@@ -806,6 +881,16 @@ class DatabaseService {
     );
 
     final insertedId = await db.transaction((txn) async {
+      final activeCheck = await txn.query(
+        'room_sessions',
+        columns: ['status'],
+        where: 'id = ?',
+        whereArgs: [detail.session.id],
+        limit: 1,
+      );
+      if (activeCheck.isEmpty || activeCheck.first['status'] != 'active') {
+        throw StateError('Phiên phòng này đã được thanh toán.');
+      }
       final upd = _nowIso();
       await txn.update(
         'session_staff',
@@ -816,6 +901,7 @@ class DatabaseService {
       await txn.update(
         'room_sessions',
         {
+          'start_time': effStart.toIso8601String(),
           'end_time': now.toIso8601String(),
           'status': 'completed',
           'customer_name': customerName,

@@ -92,6 +92,7 @@ class StaffTab extends StatelessWidget {
       item.entry.hourlyRate,
       settings.staffBillingRoundingMode,
       unit: item.entry.unit,
+      roundingStep: settings.effectivePriceRoundingStep,
     );
 
     await showModalBottomSheet<void>(
