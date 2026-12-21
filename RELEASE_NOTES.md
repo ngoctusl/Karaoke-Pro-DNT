@@ -1,3 +1,7 @@
+## v1.0.52+53
+- **Cấp quyền tường minh cho bước tạo GitHub Release**:
+  - Bổ sung `permissions: contents: write` ở cấp job `build` và truyền tường minh `token: ${{ secrets.GITHUB_TOKEN }}` vào `softprops/action-gh-release@v2` trong `.github/workflows/build.yml` để khắc phục lỗi `Resource not accessible by integration`.
+
 ## v1.0.51+52
 - **Sửa lỗi GitHub Actions đầy dung lượng Artifact (`storage quota has been hit`)**:
   - Gỡ bỏ bước `Upload APK Artifact` dư thừa trong `.github/workflows/build.yml` và chỉ phát hành trực tiếp file APK lên **GitHub Releases** (không tốn hạn mức 500 MB Actions Artifact, tránh lỗi build khi tài khoản đầy quota).
