@@ -1,3 +1,7 @@
+## v1.0.42+43
+- **Sửa lỗi cú pháp YAML GitHub Actions Run #33 (`.github/workflows/build.yml:54`)**:
+  - Sửa tên bước `Build Release APK (Universal: ...)` (dấu `: ` không ngoặc kép khiến YAML parser lỗi trước khi chạy job) thành `Build Release APK (Universal - arm64-v8a, armeabi-v7a, x86_64)`, đồng thời giữ nguyên cấu hình đóng gói **Universal APK** cho mọi dòng máy Android 32-bit/64-bit/x86_64.
+
 ## v1.0.41+42
 - **Đóng gói APK đa nền tảng (Universal APK) trên GitHub Actions**:
   - Cập nhật `.github/workflows/build.yml` sang build 1 tệp **Universal APK** (`Karaoke-Pro-DNT-v1.0.41-universal.apk`) hỗ trợ đầy đủ cả 3 kiến trúc CPU: **arm64-v8a** (máy 64-bit đời mới), **armeabi-v7a** (máy 32-bit đời cũ/giá rẻ, máy bảng) và **x86_64** (giả lập/Chromebook), từ Android 6.0 trở lên.
