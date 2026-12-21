@@ -91,6 +91,39 @@ class UpdateService {
   HttpClient? _activeDownloadClient;
   int _downloadGeneration = 0;
 
+  /// Extracts only the latest (topmost) version section from multi-version
+  /// markdown release notes so the update UI never dumps old version history.
+  static String extractLatestReleaseNotes(String raw) {
+    final normalized = raw.replaceAll('\r\n', '\n').trim();
+    if (normalized.isEmpty) return '';
+    final lines = normalized.split('\n');
+    final out = <String>[];
+    bool seenFirstHeading = false;
+    for (final line in lines) {
+      final trimmed = line.trim();
+      final isVersionHeading = RegExp(r'^#{1,3}\s+').hasMatch(trimmed);
+      if (isVersionHeading) {
+        if (!seenFirstHeading) {
+          seenFirstHeading = true;
+          out.add(line);
+          continue;
+        } else {
+          break;
+        }
+      }
+      if (trimmed == '---' && out.isNotEmpty) {
+        break;
+      }
+      out.add(line);
+    }
+    return out
+        .join('\n')
+        .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+        .replaceAll('**', '')
+        .replaceAll('`', '')
+        .trim();
+  }
+
   /// Validates that [file] exists, is at least 1 MB, and begins with the ZIP/APK
   /// magic header (`PK\x03\x04`) so truncated or HTML error responses are rejected.
   Future<bool> _isValidApkFile(File file) async {
@@ -135,7 +168,7 @@ class UpdateService {
       return;
     }
 
-    final savedNotes = prefs.getString(_prefForcedNotes) ?? '';
+    final savedNotes = extractLatestReleaseNotes(prefs.getString(_prefForcedNotes) ?? '');
     final savedApk = prefs.getString(_prefForcedApk);
     _pendingDownloadUrl = prefs.getString(_prefForcedUrl);
 
@@ -392,7 +425,7 @@ class UpdateService {
         final bodyText = await utf8.decodeStream(resp).timeout(const Duration(seconds: 15));
         final data = jsonDecode(bodyText) as Map<String, dynamic>;
         tagName = (data['tag_name'] ?? '').toString();
-        notes = (data['body'] ?? '').toString().trim();
+        notes = extractLatestReleaseNotes((data['body'] ?? '').toString());
         final assets = (data['assets'] as List<dynamic>?) ?? const [];
         for (final a in assets) {
           final m = a as Map<String, dynamic>;
@@ -631,7 +664,7 @@ class UpdateService {
         _lastNotifiedVersion = ver;
         await NativeBridge.showOvertimeNotification(
           id: 9002,
-          title: 'Buộc cập nhật Karaoke Pro v$ver',
+          title: 'Cập nhật Karaoke Pro v$ver',
           body: 'Bản mới đã tải xong. Hãy cài đặt ngay để tiếp tục sử dụng ứng dụng.',
         );
       }

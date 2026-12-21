@@ -71,6 +71,22 @@ jobs:
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           echo "app_version=$VERSION" >> $GITHUB_OUTPUT
           cp build/app/outputs/flutter-apk/app-release.apk "Karaoke-Pro-DNT-v${VERSION}-universal.apk"
+          python3 -c '
+          import re
+          lines = open("RELEASE_NOTES.md", encoding="utf-8").read().splitlines()
+          out, seen = [], False
+          for ln in lines:
+              if re.match(r"^#{1,3}\s+", ln.strip()):
+                  if not seen:
+                      seen = True
+                      out.append(ln)
+                      continue
+                  break
+              if ln.strip() == "---" and out:
+                  break
+              out.append(ln)
+          open("LATEST_RELEASE_NOTES.md", "w", encoding="utf-8").write("\n".join(out).strip() + "\n")
+          '
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -84,7 +100,7 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.app_version }}-${{ github.run_number }}
           name: Karaoke Pro - DNT v${{ steps.version.outputs.app_version }} (Build ${{ github.run_number }})
-          body_path: RELEASE_NOTES.md
+          body_path: LATEST_RELEASE_NOTES.md
           files: Karaoke-Pro-DNT-v*.apk
           draft: false
           prerelease: false

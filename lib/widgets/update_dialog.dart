@@ -7,11 +7,7 @@ class UpdateDialog extends StatelessWidget {
   const UpdateDialog({super.key});
 
   static String _cleanNotes(String raw) {
-    return raw
-        .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
-        .replaceAll('**', '')
-        .replaceAll('`', '')
-        .trim();
+    return UpdateService.extractLatestReleaseNotes(raw);
   }
 
   static Future<void> show(BuildContext context) {

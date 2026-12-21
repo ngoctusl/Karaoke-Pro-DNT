@@ -9,11 +9,7 @@ class ForceUpdateScreen extends StatelessWidget {
   const ForceUpdateScreen({super.key});
 
   static String _cleanNotes(String raw) {
-    return raw
-        .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
-        .replaceAll('**', '')
-        .replaceAll('`', '')
-        .trim();
+    return UpdateService.extractLatestReleaseNotes(raw);
   }
 
   Future<void> _installNow(BuildContext context) async {
@@ -85,7 +81,7 @@ class ForceUpdateScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
                       const Text(
-                        'Buộc cập nhật ứng dụng',
+                        'Cập nhật ứng dụng',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                       ),
@@ -125,7 +121,7 @@ class ForceUpdateScreen extends StatelessWidget {
                                         ? 'Đang tải bản cập nhật mới nhất về máy. Nếu tải chậm hoặc đứng yên, bạn có thể bấm Hủy tải để thử lại.'
                                         : isChecking
                                             ? 'Đang kiểm tra thông tin bản cập nhật mới nhất...'
-                                            : 'Ứng dụng đã có phiên bản mới buộc cập nhật. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',
+                                            : 'Ứng dụng đã có phiên bản mới. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(fontSize: 13.5, color: Color(0xFF4B5563), height: 1.45),
                               ),

@@ -1,3 +1,7 @@
+## v1.0.43+44
+- **Đổi tiêu đề & thông báo cập nhật thân thiện hơn**: Sửa *"Buộc cập nhật ứng dụng"* thành **"Cập nhật ứng dụng"** trên màn hình cập nhật và thông báo hệ thống.
+- **Chỉ hiển thị thay đổi mới nhất**: Tự động lọc nội dung cập nhật trong app và trên GitHub Release để chỉ hiện phần thay đổi của phiên bản mới nhất, không hiển thị dài danh sách các bản cũ.
+
 ## v1.0.42+43
 - **Sửa lỗi cú pháp YAML GitHub Actions Run #33 (`.github/workflows/build.yml:54`)**:
   - Sửa tên bước `Build Release APK (Universal: ...)` (dấu `: ` không ngoặc kép khiến YAML parser lỗi trước khi chạy job) thành `Build Release APK (Universal - arm64-v8a, armeabi-v7a, x86_64)`, đồng thời giữ nguyên cấu hình đóng gói **Universal APK** cho mọi dòng máy Android 32-bit/64-bit/x86_64.
