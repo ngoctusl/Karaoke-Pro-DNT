@@ -86,6 +86,7 @@ MAIN_ACTIVITY_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
 import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -165,6 +166,29 @@ class MainActivity : FlutterActivity() {
                         installApk(path, result)
                     }
                 }
+                "startBackgroundApkDownload" -> {
+                    val url = call.argument<String>("url")
+                    val fileName = call.argument<String>("fileName")
+                    val version = call.argument<String>("version") ?: ""
+                    if (url.isNullOrBlank() || fileName.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "Thiếu đường dẫn tải hoặc tên tệp APK.", null)
+                    } else {
+                        startBackgroundApkDownload(url, fileName, version, result)
+                    }
+                }
+                "getBackgroundApkDownloadStatus" -> {
+                    val downloadId = (call.argument<Number>("downloadId"))?.toLong() ?: -1L
+                    if (downloadId <= 0L) {
+                        result.success(mapOf("status" to "NOT_FOUND"))
+                    } else {
+                        getBackgroundApkDownloadStatus(downloadId, result)
+                    }
+                }
+                "cancelBackgroundApkDownload" -> {
+                    val downloadId = (call.argument<Number>("downloadId"))?.toLong() ?: -1L
+                    cancelBackgroundApkDownload(downloadId)
+                    result.success(true)
+                }
                 "saveImageToGallery" -> {
                     val fileName = call.argument<String>("fileName") ?: "qr_vietqr.png"
                     val bytes = call.argument<ByteArray>("bytes")
@@ -201,6 +225,137 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun isValidLocalApk(file: File): Boolean {
+        return try {
+            if (!file.exists() || file.length() < 1024L * 1024L) return false
+            file.inputStream().use { ins ->
+                val header = ByteArray(4)
+                val read = ins.read(header)
+                read == 4 &&
+                    header[0] == 0x50.toByte() &&
+                    header[1] == 0x4B.toByte() &&
+                    header[2] == 0x03.toByte() &&
+                    header[3] == 0x04.toByte()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun startBackgroundApkDownload(
+        url: String,
+        fileName: String,
+        version: String,
+        result: MethodChannel.Result
+    ) {
+        try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            if (dm == null) {
+                result.error("NO_DM", "DownloadManager không khả dụng.", null)
+                return
+            }
+            val downloadDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            if (downloadDir == null) {
+                result.error("NO_DIR", "Không truy cập được thư mục tải xuống.", null)
+                return
+            }
+            if (!downloadDir.exists()) downloadDir.mkdirs()
+
+            val targetFile = File(downloadDir, fileName)
+            if (isValidLocalApk(targetFile)) {
+                result.success(
+                    mapOf(
+                        "status" to "SUCCESSFUL",
+                        "downloadId" to -1L,
+                        "localPath" to targetFile.absolutePath
+                    )
+                )
+                return
+            }
+            if (targetFile.exists()) {
+                try { targetFile.delete() } catch (_: Exception) {}
+            }
+
+            val req = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(if (version.isNotBlank()) "Cập nhật Karaoke Pro v$version" else "Cập nhật Karaoke Pro")
+                setDescription("Đang tải bản cập nhật trong nền...")
+                setMimeType("application/vnd.android.package-archive")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+                addRequestHeader("User-Agent", "KaraokeProDNT/$version")
+                setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+            val id = dm.enqueue(req)
+            result.success(
+                mapOf(
+                    "status" to "RUNNING",
+                    "downloadId" to id,
+                    "localPath" to targetFile.absolutePath
+                )
+            )
+        } catch (e: Exception) {
+            result.error("DM_START_ERROR", "Không khởi chạy được tải nền: ${e.message}", null)
+        }
+    }
+
+    private fun getBackgroundApkDownloadStatus(downloadId: Long, result: MethodChannel.Result) {
+        try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            if (dm == null) {
+                result.success(mapOf("status" to "NOT_FOUND"))
+                return
+            }
+            val query = DownloadManager.Query().setFilterById(downloadId)
+            dm.query(query)?.use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    result.success(mapOf("status" to "NOT_FOUND"))
+                    return
+                }
+                val statusInt = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                val localUriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                val localUri = if (localUriIdx >= 0) cursor.getString(localUriIdx) else null
+                val localPath = if (!localUri.isNullOrBlank()) {
+                    try { Uri.parse(localUri).path ?: "" } catch (_: Exception) { "" }
+                } else {
+                    ""
+                }
+                val statusStr = when (statusInt) {
+                    DownloadManager.STATUS_PENDING -> "PENDING"
+                    DownloadManager.STATUS_RUNNING -> "RUNNING"
+                    DownloadManager.STATUS_PAUSED -> "PAUSED"
+                    DownloadManager.STATUS_SUCCESSFUL -> "SUCCESSFUL"
+                    DownloadManager.STATUS_FAILED -> "FAILED"
+                    else -> "NOT_FOUND"
+                }
+                result.success(
+                    mapOf(
+                        "status" to statusStr,
+                        "bytesDownloaded" to downloaded,
+                        "bytesTotal" to total,
+                        "reason" to reason,
+                        "localPath" to localPath
+                    )
+                )
+                return
+            }
+            result.success(mapOf("status" to "NOT_FOUND"))
+        } catch (e: Exception) {
+            result.error("DM_STATUS_ERROR", "Lỗi kiểm tra tiến trình tải nền: ${e.message}", null)
+        }
+    }
+
+    private fun cancelBackgroundApkDownload(downloadId: Long) {
+        if (downloadId <= 0L) return
+        try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+            dm?.remove(downloadId)
+        } catch (_: Exception) {}
     }
 
     private fun installApk(filePath: String, result: MethodChannel.Result) {

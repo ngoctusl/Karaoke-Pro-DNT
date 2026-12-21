@@ -118,7 +118,7 @@ class ForceUpdateScreen extends StatelessWidget {
                                 isReady
                                     ? 'Bản cập nhật mới nhất đã được tải sẵn về máy. Bạn cần cài đặt để tiếp tục sử dụng (toàn bộ dữ liệu được giữ nguyên).'
                                     : isDownloading
-                                        ? 'Đang tải bản cập nhật mới nhất về máy. Nếu tải chậm hoặc đứng yên, bạn có thể bấm Hủy tải để thử lại.'
+                                        ? 'Đang tải bản cập nhật trong nền. Bạn có thể thoát ra ngoài, hệ thống vẫn tự tải và hiển thị tiến trình trên thanh thông báo.'
                                         : isChecking
                                             ? 'Đang kiểm tra thông tin bản cập nhật mới nhất...'
                                             : 'Ứng dụng đã có phiên bản mới. Vui lòng kết nối mạng và tải bản cập nhật để tiếp tục sử dụng.',

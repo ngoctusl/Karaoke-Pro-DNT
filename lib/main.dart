@@ -50,7 +50,9 @@ class _KaraokeProAppState extends State<KaraokeProApp> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      UpdateService.instance.checkForUpdates(silent: true);
+      UpdateService.instance.syncBackgroundDownloadOnResume().then((_) {
+        UpdateService.instance.checkForUpdates(silent: true);
+      });
       DriveSyncService.instance.syncWithDrive(silent: true);
       VipService.instance.refreshStatus(silent: true);
     }

@@ -1,3 +1,9 @@
+## v1.0.49+50
+- **Tải bản cập nhật ngầm thực thụ qua Android DownloadManager**:
+  - Chuyển cơ chế tải APK sang dịch vụ `DownloadManager` của hệ điều hành Android thay vì tải trực tiếp trong tiến trình Dart.
+  - Sửa dứt điểm lỗi mất kết nối/báo lỗi khi thoát ra màn hình chính, chuyển ứng dụng khác hoặc tắt màn hình lúc đang tải cập nhật.
+  - Tự động hiển thị tiến trình tải trên thanh thông báo Android và đồng bộ ngay trạng thái **Sẵn sàng cài đặt** khi bạn mở lại ứng dụng.
+
 ## v1.0.48+49
 - **Nhập giờ vào ngay khi mở phòng hoặc thêm nhân viên**:
   - Thêm khung chọn **Giờ vào phòng** trực tiếp trong hộp thoại mở phòng (mặc định *Bây giờ*, hỗ trợ chọn ngày/giờ bất kỳ hoặc nút nhanh `-30p`, `-15p`, `-10p`, `-5p`, `+5p`, `+10p`, `+15p`, áp dụng cho cả phòng và nhân viên đi kèm).

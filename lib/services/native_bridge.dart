@@ -126,4 +126,30 @@ class NativeBridge {
     final res = await _channel.invokeMethod<String>('installApk', {'path': filePath});
     return res ?? 'OK';
   }
+
+  static Future<Map<String, dynamic>> startBackgroundApkDownload({
+    required String url,
+    required String fileName,
+    required String version,
+  }) async {
+    final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'startBackgroundApkDownload',
+      {'url': url, 'fileName': fileName, 'version': version},
+    );
+    return raw == null ? {} : Map<String, dynamic>.from(raw);
+  }
+
+  static Future<Map<String, dynamic>> getBackgroundApkDownloadStatus(int downloadId) async {
+    final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'getBackgroundApkDownloadStatus',
+      {'downloadId': downloadId},
+    );
+    return raw == null ? {'status': 'NOT_FOUND'} : Map<String, dynamic>.from(raw);
+  }
+
+  static Future<void> cancelBackgroundApkDownload(int downloadId) async {
+    try {
+      await _channel.invokeMethod('cancelBackgroundApkDownload', {'downloadId': downloadId});
+    } catch (_) {}
+  }
 }

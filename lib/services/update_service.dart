@@ -79,11 +79,15 @@ class UpdateService {
   static const String _prefForcedNotes = 'forced_update_notes';
   static const String _prefForcedApk = 'forced_update_apk_path';
   static const String _prefForcedUrl = 'forced_update_url';
+  static const String _prefForcedDownloadId = 'forced_update_download_id';
   static const int _minValidApkBytes = 1024 * 1024; // 1 MB minimum for valid Flutter APK
 
   final ValueNotifier<UpdateState> state = ValueNotifier(const UpdateState());
   final ValueNotifier<bool> isLocked = ValueNotifier(false);
   Timer? _pollTimer;
+  Timer? _dmPollTimer;
+  int? _activeDownloadId;
+  bool _isPollingDm = false;
   String? _pendingDownloadUrl;
   String? _lastNotifiedVersion;
   String? _lastEtag;
@@ -171,6 +175,7 @@ class UpdateService {
     final savedNotes = extractLatestReleaseNotes(prefs.getString(_prefForcedNotes) ?? '');
     final savedApk = prefs.getString(_prefForcedApk);
     _pendingDownloadUrl = prefs.getString(_prefForcedUrl);
+    final savedDlId = prefs.getInt(_prefForcedDownloadId);
 
     if (savedApk != null && savedApk.isNotEmpty) {
       final f = File(savedApk);
@@ -189,6 +194,22 @@ class UpdateService {
         await _safeDeleteFile(f);
         await prefs.remove(_prefForcedApk);
       }
+    }
+
+    if (savedDlId != null && savedDlId > 0) {
+      _activeDownloadId = savedDlId;
+      state.value = UpdateState(
+        status: UpdateStatus.downloading,
+        latestVersion: savedVer,
+        releaseNotes: savedNotes,
+        progress: 0.0,
+        isForcedLocked: true,
+      );
+      await _pollNativeDownloadOnce();
+      if (_activeDownloadId != null && state.value.status == UpdateStatus.downloading) {
+        _startNativeDownloadPolling();
+      }
+      return;
     }
 
     // Update was detected previously, APK not yet downloaded (or corrupt/deleted): stay locked!
@@ -216,10 +237,145 @@ class UpdateService {
   }
 
   Future<void> _clearForcedLock(SharedPreferences prefs) async {
+    final oldDlId = prefs.getInt(_prefForcedDownloadId);
+    if (oldDlId != null && oldDlId > 0) {
+      await NativeBridge.cancelBackgroundApkDownload(oldDlId);
+    }
+    _stopNativeDownloadPolling();
+    _activeDownloadId = null;
     await prefs.remove(_prefForcedVer);
     await prefs.remove(_prefForcedNotes);
     await prefs.remove(_prefForcedApk);
     await prefs.remove(_prefForcedUrl);
+    await prefs.remove(_prefForcedDownloadId);
+  }
+
+  /// Syncs immediately with Android DownloadManager when the app returns to foreground.
+  Future<void> syncBackgroundDownloadOnResume() async {
+    if (_activeDownloadId == null) {
+      final prefs = await SharedPreferences.getInstance();
+      final savedDlId = prefs.getInt(_prefForcedDownloadId);
+      if (savedDlId != null && savedDlId > 0) {
+        _activeDownloadId = savedDlId;
+      }
+    }
+    if (_activeDownloadId != null && _activeDownloadId! > 0) {
+      await _pollNativeDownloadOnce();
+      if (_activeDownloadId != null && state.value.status == UpdateStatus.downloading) {
+        _startNativeDownloadPolling();
+      }
+    }
+  }
+
+  void _stopNativeDownloadPolling() {
+    _dmPollTimer?.cancel();
+    _dmPollTimer = null;
+  }
+
+  void _startNativeDownloadPolling() {
+    _dmPollTimer?.cancel();
+    _dmPollTimer = Timer.periodic(const Duration(milliseconds: 650), (_) {
+      _pollNativeDownloadOnce();
+    });
+  }
+
+  Future<void> _finalizeReadyApk({
+    required String version,
+    required String url,
+    required String apkPath,
+  }) async {
+    await _saveForcedLock(
+      version: version,
+      notes: state.value.releaseNotes ?? '',
+      downloadUrl: url,
+      apkPath: apkPath,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefForcedDownloadId);
+    _activeDownloadId = null;
+    _stopNativeDownloadPolling();
+
+    state.value = state.value.copyWith(
+      status: UpdateStatus.readyToInstall,
+      apkFilePath: apkPath,
+      progress: 1.0,
+      errorMessage: null,
+      isForcedLocked: true,
+    );
+
+    if (_lastNotifiedVersion != version) {
+      _lastNotifiedVersion = version;
+      await NativeBridge.showOvertimeNotification(
+        id: 9002,
+        title: 'Cập nhật Karaoke Pro v$version',
+        body: 'Bản mới đã tải xong. Hãy cài đặt ngay để tiếp tục sử dụng ứng dụng.',
+      );
+    }
+  }
+
+  Future<void> _pollNativeDownloadOnce() async {
+    final dlId = _activeDownloadId;
+    if (dlId == null || dlId <= 0 || _isPollingDm) return;
+    _isPollingDm = true;
+    try {
+      final info = await NativeBridge.getBackgroundApkDownloadStatus(dlId);
+      if (_activeDownloadId != dlId) return;
+
+      final status = (info['status'] ?? 'NOT_FOUND').toString();
+      final downloaded = (info['bytesDownloaded'] as num?)?.toInt() ?? 0;
+      final total = (info['bytesTotal'] as num?)?.toInt() ?? 0;
+      final localPath = (info['localPath'] ?? '').toString();
+
+      if (status == 'PENDING' || status == 'RUNNING' || status == 'PAUSED') {
+        final p = total > 0 ? (downloaded / total).clamp(0.0, 0.99) : state.value.progress;
+        state.value = state.value.copyWith(
+          status: UpdateStatus.downloading,
+          progress: p,
+          errorMessage: null,
+          isForcedLocked: true,
+        );
+        return;
+      }
+
+      if (status == 'SUCCESSFUL') {
+        final ver = state.value.latestVersion ?? '';
+        final url = _pendingDownloadUrl ?? '';
+        if (localPath.isNotEmpty && await _isValidApkFile(File(localPath))) {
+          await _finalizeReadyApk(version: ver, url: url, apkPath: localPath);
+        } else {
+          if (localPath.isNotEmpty) {
+            await _safeDeleteFile(File(localPath));
+          }
+          _stopNativeDownloadPolling();
+          _activeDownloadId = null;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(_prefForcedDownloadId);
+          state.value = state.value.copyWith(
+            status: UpdateStatus.error,
+            progress: 0.0,
+            errorMessage: 'Gói APK tải về bị lỗi định dạng. Vui lòng bấm Tải lại hoặc tải qua trình duyệt.',
+            isForcedLocked: true,
+          );
+        }
+        return;
+      }
+
+      // FAILED or NOT_FOUND
+      _stopNativeDownloadPolling();
+      _activeDownloadId = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefForcedDownloadId);
+      state.value = state.value.copyWith(
+        status: UpdateStatus.error,
+        progress: 0.0,
+        errorMessage: 'Tải bản cập nhật nền bị gián đoạn. Vui lòng kiểm tra mạng rồi bấm Tải lại.',
+        isForcedLocked: true,
+      );
+    } catch (_) {
+      // Transient query issue: keep polling on next tick
+    } finally {
+      _isPollingDm = false;
+    }
   }
 
   void startBackgroundPolling() {
@@ -235,11 +391,19 @@ class UpdateService {
   void stopBackgroundPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _stopNativeDownloadPolling();
   }
 
   /// Immediately aborts any in-flight APK download so the user is never stuck.
   void cancelDownload() {
     _downloadGeneration++;
+    _stopNativeDownloadPolling();
+    final dlId = _activeDownloadId;
+    _activeDownloadId = null;
+    if (dlId != null && dlId > 0) {
+      NativeBridge.cancelBackgroundApkDownload(dlId);
+      SharedPreferences.getInstance().then((p) => p.remove(_prefForcedDownloadId));
+    }
     try {
       _activeDownloadClient?.close(force: true);
     } catch (_) {}
@@ -258,6 +422,12 @@ class UpdateService {
   /// Deletes any cached/corrupt APK, refreshes the latest release URL, and downloads cleanly.
   Future<void> redownloadLatestApk() async {
     _downloadGeneration++;
+    _stopNativeDownloadPolling();
+    final dlId = _activeDownloadId;
+    _activeDownloadId = null;
+    if (dlId != null && dlId > 0) {
+      await NativeBridge.cancelBackgroundApkDownload(dlId);
+    }
     try {
       _activeDownloadClient?.close(force: true);
     } catch (_) {}
@@ -276,7 +446,12 @@ class UpdateService {
     }
 
     final prefs = await SharedPreferences.getInstance();
+    final savedDlId = prefs.getInt(_prefForcedDownloadId);
+    if (savedDlId != null && savedDlId > 0) {
+      await NativeBridge.cancelBackgroundApkDownload(savedDlId);
+    }
     await prefs.remove(_prefForcedApk);
+    await prefs.remove(_prefForcedDownloadId);
     _pendingDownloadUrl = null;
     _lastEtag = null;
 
@@ -550,7 +725,57 @@ class UpdateService {
       return;
     }
 
-    // Cancel any previous hung download before starting a fresh one
+    // If Android DownloadManager is already downloading this version in background, keep tracking it!
+    if (_activeDownloadId != null && _activeDownloadId! > 0) {
+      await _pollNativeDownloadOnce();
+      if (_activeDownloadId != null && state.value.status == UpdateStatus.downloading) {
+        _startNativeDownloadPolling();
+        return;
+      }
+      if (state.value.status == UpdateStatus.readyToInstall) {
+        return;
+      }
+    }
+
+    // Prefer Android system DownloadManager so download continues seamlessly when app is minimized/closed
+    if (Platform.isAndroid) {
+      try {
+        final safeVer = ver.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+        final fileName = 'Karaoke-Pro-DNT-$safeVer.apk';
+        state.value = state.value.copyWith(
+          status: UpdateStatus.downloading,
+          progress: 0.0,
+          errorMessage: null,
+          isForcedLocked: true,
+        );
+        final res = await NativeBridge.startBackgroundApkDownload(
+          url: url,
+          fileName: fileName,
+          version: ver,
+        );
+        final dmStatus = (res['status'] ?? '').toString();
+        final localPath = (res['localPath'] ?? '').toString();
+        final dlId = (res['downloadId'] as num?)?.toInt() ?? -1;
+
+        if (dmStatus == 'SUCCESSFUL' &&
+            localPath.isNotEmpty &&
+            await _isValidApkFile(File(localPath))) {
+          await _finalizeReadyApk(version: ver, url: url, apkPath: localPath);
+          return;
+        }
+        if (dlId > 0) {
+          _activeDownloadId = dlId;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setInt(_prefForcedDownloadId, dlId);
+          _startNativeDownloadPolling();
+          return;
+        }
+      } catch (_) {
+        // Fallback to in-app Dart HttpClient below if DownloadManager is unavailable
+      }
+    }
+
+    // Fallback: Cancel any previous hung Dart download before starting a fresh one
     _downloadGeneration++;
     final gen = _downloadGeneration;
     try {
