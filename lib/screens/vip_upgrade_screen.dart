@@ -31,7 +31,6 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
   String _selectedPlan = 'yearly';
   VipOrder? _activeOrder;
   bool _creatingOrder = false;
-  bool _checkingNow = false;
   bool _savingQr = false;
   bool _sharingQr = false;
   String? _error;
@@ -149,25 +148,6 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
         _onPaidSuccess();
       }
     });
-  }
-
-  Future<void> _manualCheck() async {
-    final order = _activeOrder;
-    if (order == null || _checkingNow) return;
-    setState(() => _checkingNow = true);
-    final paid = await VipService.instance.checkOrderPaid(order.code);
-    if (!mounted) return;
-    setState(() => _checkingNow = false);
-    if (paid) {
-      _pollTimer?.cancel();
-      _onPaidSuccess();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Chưa ghi nhận chuyển khoản. Hệ thống vẫn đang tự động kiểm tra mỗi 3 giây...'),
-        ),
-      );
-    }
   }
 
   Future<void> _onPaidSuccess() async {
@@ -493,7 +473,7 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -503,20 +483,20 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
             ),
             child: Image.network(
               order.qrUrl,
-              width: 240,
-              height: 240,
+              width: 224,
+              height: 224,
               fit: BoxFit.contain,
               loadingBuilder: (_, child, progress) {
                 if (progress == null) return child;
                 return const SizedBox(
-                  width: 240,
-                  height: 240,
+                  width: 224,
+                  height: 224,
                   child: Center(child: CircularProgressIndicator()),
                 );
               },
               errorBuilder: (_, __, ___) => const SizedBox(
-                width: 240,
-                height: 120,
+                width: 224,
+                height: 110,
                 child: Center(
                   child: Text(
                     'Không tải được ảnh QR.\nBạn có thể chuyển khoản thủ công theo thông tin bên dưới.',
@@ -551,53 +531,70 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          _infoRow('Ngân hàng', 'MB Bank (Quân Đội)'),
-          _infoRow('Chủ tài khoản', order.accountName),
-          _infoRow(
-            'Số tài khoản',
-            order.accountNumber,
-            onCopy: () => _copy('số tài khoản', order.accountNumber),
-          ),
-          _infoRow(
-            'Số tiền',
-            formatVnd(order.amount),
-            valueColor: const Color(0xFF4F46E5),
-            onCopy: () => _copy('số tiền', order.amount.toString()),
-          ),
-          _infoRow(
-            'Nội dung CK',
-            order.code,
-            valueColor: const Color(0xFFDC2626),
-            onCopy: () => _copy('nội dung chuyển khoản', order.code),
-          ),
           const SizedBox(height: 12),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF9FAFB),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Column(
+              children: [
+                _infoRow('Ngân hàng', 'MB Bank (Quân Đội)'),
+                const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                _infoRow('Chủ tài khoản', order.accountName),
+                const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                _infoRow(
+                  'Số tài khoản',
+                  order.accountNumber,
+                  onCopy: () => _copy('số tài khoản', order.accountNumber),
+                ),
+                const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                _infoRow(
+                  'Số tiền',
+                  formatVnd(order.amount),
+                  valueColor: const Color(0xFF4F46E5),
+                  onCopy: () => _copy('số tiền', order.amount.toString()),
+                ),
+                const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                _infoRow(
+                  'Nội dung CK',
+                  order.code,
+                  valueColor: const Color(0xFFDC2626),
+                  onCopy: () => _copy('nội dung chuyển khoản', order.code),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: const Color(0xFFFEF2F2),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFCA5A5), width: 1.2),
+              border: Border.all(color: const Color(0xFFFCA5A5), width: 1.1),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 22),
+                const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'QUAN TRỌNG: Giữ nguyên nội dung chuyển khoản!',
+                        'Giữ nguyên nội dung chuyển khoản!',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF991B1B),
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         'Không xóa hoặc sửa mã "${order.code}" để hệ thống tự kích hoạt VIP trong 3–5 giây.',
                         style: const TextStyle(
@@ -612,41 +609,47 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: const Color(0xFFEEF2FF),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFC7D2FE)),
             ),
             child: const Row(
               children: [
                 SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF4F46E5)),
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Color(0xFF4F46E5)),
                 ),
-                SizedBox(width: 8),
+                SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    'Đang tự động kiểm tra giao dịch mỗi 3 giây...',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF3730A3)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Đang tự động kiểm tra giao dịch...',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF3730A3),
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'VIP vẫn tự động kích hoạt ngay cả khi bạn thoát màn hình này.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF4338CA),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: FilledButton.tonalIcon(
-              onPressed: _checkingNow ? null : _manualCheck,
-              icon: _checkingNow
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh_rounded),
-              label: const Text('Tôi đã chuyển khoản — Kiểm tra ngay'),
             ),
           ),
         ],
@@ -656,12 +659,12 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
 
   Widget _infoRow(String label, String value, {Color? valueColor, VoidCallback? onCopy}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.symmetric(vertical: onCopy != null ? 2 : 7),
       child: Row(
         children: [
           SizedBox(
-            width: 105,
-            child: Text(label, style: const TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
+            width: 100,
+            child: Text(label, style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280))),
           ),
           Expanded(
             child: Text(
@@ -677,6 +680,8 @@ class _VipUpgradeScreenState extends State<VipUpgradeScreen> {
             IconButton(
               icon: const Icon(Icons.copy_rounded, size: 17, color: Color(0xFF4F46E5)),
               visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               onPressed: onCopy,
             ),
         ],
