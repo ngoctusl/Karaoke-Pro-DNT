@@ -1,3 +1,8 @@
+## v1.0.41+42
+- **Đóng gói APK đa nền tảng (Universal APK) trên GitHub Actions**:
+  - Cập nhật `.github/workflows/build.yml` sang build 1 tệp **Universal APK** (`Karaoke-Pro-DNT-v1.0.41-universal.apk`) hỗ trợ đầy đủ cả 3 kiến trúc CPU: **arm64-v8a** (máy 64-bit đời mới), **armeabi-v7a** (máy 32-bit đời cũ/giá rẻ, máy bảng) và **x86_64** (giả lập/Chromebook), từ Android 6.0 trở lên.
+  - Tương thích tuyệt đối với cơ chế tự động cập nhật trong app (mọi máy đều tự tải đúng 1 tệp duy nhất mà không lo sai chip).
+
 ## v1.0.40+41
 - **Tinh gọn giao diện thanh toán VietQR (`VipUpgradeScreen`)**:
   - Bỏ nút thừa **"Tôi đã chuyển khoản — Kiểm tra ngay"** (vì hệ thống đã tự động kiểm tra giao dịch liên tục mỗi 3 giây và tự kích hoạt ngầm qua Webhook).

@@ -1,4 +1,4 @@
-name: Build Android APK (arm64-v8a)
+name: Build Android APK (Universal)
 
 on:
   push:
@@ -51,11 +51,11 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      - name: Build Release APK (arm64-v8a)
+      - name: Build Release APK (Universal: arm64-v8a, armeabi-v7a, x86_64)
         run: |
           for attempt in 1 2 3; do
             echo "=== Build attempt $attempt/3 ==="
-            if flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols; then
+            if flutter build apk --release --target-platform android-arm,android-arm64,android-x64 --obfuscate --split-debug-info=build/app/outputs/symbols; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -70,7 +70,7 @@ jobs:
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           echo "app_version=$VERSION" >> $GITHUB_OUTPUT
-          cp build/app/outputs/flutter-apk/app-release.apk "Karaoke-Pro-DNT-v${VERSION}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "Karaoke-Pro-DNT-v${VERSION}-universal.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
