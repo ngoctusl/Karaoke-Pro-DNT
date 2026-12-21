@@ -31,6 +31,7 @@ class DriveSyncService {
   final ValueNotifier<DateTime?> lastSyncTime = ValueNotifier(null);
   final ValueNotifier<bool> isSyncing = ValueNotifier(false);
   final ValueNotifier<bool> hasPendingChanges = ValueNotifier(false);
+  final ValueNotifier<bool> isStorageQuotaFull = ValueNotifier(false);
   final ValueNotifier<int> syncVersion = ValueNotifier(0);
 
   Timer? _debounceTimer;
@@ -50,6 +51,7 @@ class DriveSyncService {
     _pendingWhileBusy = false;
     lastSyncTime.value = null;
     hasPendingChanges.value = false;
+    isStorageQuotaFull.value = false;
   }
 
   Future<void> init() async {
@@ -156,6 +158,14 @@ class DriveSyncService {
     return utf8.decode(bytes);
   }
 
+  bool _isQuotaExceededResponse(int statusCode, String body) {
+    if (statusCode != 403) return false;
+    final lower = body.toLowerCase();
+    return lower.contains('storagequotaexceeded') ||
+        lower.contains('storage quota') ||
+        lower.contains('quota has been exceeded');
+  }
+
   Future<void> _uploadBackupGzip({
     required HttpClient client,
     required Map<String, String> headers,
@@ -175,8 +185,15 @@ class DriveSyncService {
       final resp = await req.close();
       if (resp.statusCode != 200) {
         final errBody = await utf8.decodeStream(resp);
+        if (_isQuotaExceededResponse(resp.statusCode, errBody)) {
+          isStorageQuotaFull.value = true;
+          throw Exception(
+            'Google Drive đã đầy dung lượng. Dữ liệu vẫn được lưu an toàn trên máy — hãy dọn bớt Google Drive để tiếp tục đồng bộ.',
+          );
+        }
         throw Exception('Lỗi cập nhật Google Drive (${resp.statusCode}): $errBody');
       }
+      isStorageQuotaFull.value = false;
       return;
     }
 
@@ -207,8 +224,15 @@ class DriveSyncService {
     final resp = await req.close();
     if (resp.statusCode != 200) {
       final errBody = await utf8.decodeStream(resp);
+      if (_isQuotaExceededResponse(resp.statusCode, errBody)) {
+        isStorageQuotaFull.value = true;
+        throw Exception(
+          'Google Drive đã đầy dung lượng. Dữ liệu vẫn được lưu an toàn trên máy — hãy dọn bớt Google Drive để tiếp tục đồng bộ.',
+        );
+      }
       throw Exception('Lỗi tạo bản sao lưu trên Google Drive (${resp.statusCode}): $errBody');
     }
+    isStorageQuotaFull.value = false;
   }
 
   /// Safe two-way multi-device sync:

@@ -177,19 +177,31 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 );
               }
               return ValueListenableBuilder<bool>(
+                valueListenable: DriveSyncService.instance.isStorageQuotaFull,
+                builder: (context, quotaFull, _) => ValueListenableBuilder<bool>(
                 valueListenable: DriveSyncService.instance.hasPendingChanges,
                 builder: (context, pending, _) {
                   return IconButton(
                     visualDensity: VisualDensity.compact,
                     constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                     padding: EdgeInsets.zero,
-                    tooltip: pending
-                        ? 'Đang chờ mạng để đồng bộ Google Drive'
-                        : 'Đã đồng bộ Google Drive (bấm để đồng bộ ngay)',
+                    tooltip: quotaFull
+                        ? 'Google Drive đã đầy dung lượng — không thể đồng bộ'
+                        : pending
+                            ? 'Đang chờ mạng để đồng bộ Google Drive'
+                            : 'Đã đồng bộ Google Drive (bấm để đồng bộ ngay)',
                     icon: Icon(
-                      pending ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined,
+                      quotaFull
+                          ? Icons.cloud_off_rounded
+                          : pending
+                              ? Icons.cloud_upload_outlined
+                              : Icons.cloud_done_outlined,
                       size: 20,
-                      color: pending ? const Color(0xFFD97706) : const Color(0xFF059669),
+                      color: quotaFull
+                          ? const Color(0xFFDC2626)
+                          : pending
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF059669),
                     ),
                     onPressed: () async {
                       try {
@@ -208,6 +220,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     },
                   );
                 },
+                ),
               );
             },
           ),
@@ -284,7 +297,43 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
         ],
       ),
-      body: IndexedStack(
+      body: Column(
+        children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: DriveSyncService.instance.isStorageQuotaFull,
+            builder: (context, quotaFull, _) {
+              if (!quotaFull) return const SizedBox.shrink();
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                color: const Color(0xFFFEF2F2),
+                child: Row(
+                  children: [
+                    const Icon(Icons.sd_storage_rounded, size: 18, color: Color(0xFFDC2626)),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Google Drive đã đầy dung lượng. Dữ liệu vẫn lưu trên máy — hãy dọn bớt Drive để tiếp tục đồng bộ.',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    TextButton(
+                      onPressed: () => NativeBridge.openExternalUrl('https://one.google.com/storage'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFB91C1C),
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      ),
+                      child: const Text('Dọn Drive', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          Expanded(
+            child: IndexedStack(
         index: _tabIndex,
         children: [
           Column(
@@ -334,6 +383,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           SettingsScreen(
             embedded: true,
             onSignedOut: widget.onSignedOut,
+          ),
+        ],
+      ),
           ),
         ],
       ),

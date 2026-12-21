@@ -1,3 +1,8 @@
+## v1.0.50+51
+- **Cảnh báo riêng khi Google Drive đầy dung lượng (`storageQuotaExceeded`)**:
+  - Tự động phát hiện lỗi Google Drive hết bộ nhớ (HTTP 403) cả khi đồng bộ ngầm lẫn đồng bộ thủ công.
+  - Hiển thị biểu tượng đám mây đỏ trên thanh tiêu đề cùng thanh cảnh báo kèm nút **Dọn Drive** mở nhanh trang quản lý dung lượng Google, và tự ẩn ngay khi đồng bộ thành công trở lại.
+
 ## v1.0.49+50
 - **Tải bản cập nhật ngầm thực thụ qua Android DownloadManager**:
   - Chuyển cơ chế tải APK sang dịch vụ `DownloadManager` của hệ điều hành Android thay vì tải trực tiếp trong tiến trình Dart.
