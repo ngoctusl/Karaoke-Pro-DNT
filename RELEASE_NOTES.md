@@ -1,3 +1,11 @@
+## v1.0.53+54
+- **Nâng cấp toàn diện hệ thống Tự cập nhật (In-App Self-Updater)**:
+  - Kiểm tra phiên bản qua GitHub Releases dùng `ETag` + cache JSON tiết kiệm quota, tự động dự phòng qua redirect `releases/latest` + `HEAD` khi gặp lỗi 403/Rate Limit.
+  - Tải tệp an toàn vào thư mục bền vững `filesDir` dạng `.apk.part`, hỗ trợ tải nối `Range`, tự xử lý HTTP 416 và thử lại tối đa 3 lần (luôn xóa sạch file lỗi trước khi tải lại).
+  - Kiểm tra **Fail-Fast** ngay trong lúc tải (chặn `text/*`/`application/json`, kiểm tra kích thước header, chữ ký `PK\x03\x04` ở gói đầu tiên, tính SHA-256 trực tiếp trên luồng tải) và xác thực toàn vẹn APK cấp hệ thống (`ZipFile` + `AndroidManifest.xml` + `PackageManager`).
+  - Hỗ trợ tải nền bằng `WorkManager` + thanh tiến trình thông báo im lặng, bấm **Thu gọn** để dùng app bình thường và thông báo **1 chạm cài đặt ngay** khi tải xong.
+  - Bổ sung công tắc **Tự động tải phiên bản mới** (mặc định BẬT) và nút **Kiểm tra phiên bản mới** ngay trong màn hình Cài đặt.
+
 ## v1.0.52+53
 - **Cấp quyền tường minh cho bước tạo GitHub Release**:
   - Bổ sung `permissions: contents: write` ở cấp job `build` và truyền tường minh `token: ${{ secrets.GITHUB_TOKEN }}` vào `softprops/action-gh-release@v2` trong `.github/workflows/build.yml` để khắc phục lỗi `Resource not accessible by integration`.

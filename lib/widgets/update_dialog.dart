@@ -17,6 +17,11 @@ class UpdateDialog extends StatelessWidget {
     );
   }
 
+  String _formatMb(int bytes) {
+    if (bytes <= 0) return '';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
   Future<void> _installNow(BuildContext context) async {
     try {
       final res = await UpdateService.instance.installReadyApk();
@@ -24,7 +29,7 @@ class UpdateDialog extends StatelessWidget {
       if (res == 'NEED_PERMISSION') {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Vui lòng bật "Cho phép cài đặt ứng dụng từ nguồn này" rồi bấm Cài đặt lại.'),
+            content: Text('Vui lòng bật "Cho phép cài đặt ứng dụng từ nguồn này" rồi bấm Cài đặt ngay.'),
           ),
         );
       } else if (res == 'MISSING' || res == 'CORRUPT') {
@@ -40,16 +45,14 @@ class UpdateDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<UpdateState>(
-      valueListenable: UpdateService.instance.state,
+    return ValueListenableBuilder<AppUpdateDownloadState>(
+      valueListenable: UpdateService.instance.downloadState,
       builder: (context, st, _) {
         Widget body;
-        final List<Widget> actions = [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Đóng'),
-          ),
-        ];
+        final List<Widget> actions = [];
+        final cleanNotes = (st.releaseNotes != null && st.releaseNotes!.isNotEmpty)
+            ? _cleanNotes(st.releaseNotes!)
+            : '';
 
         switch (st.status) {
           case UpdateStatus.checking:
@@ -57,13 +60,22 @@ class UpdateDialog extends StatelessWidget {
               children: [
                 SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
                 SizedBox(width: 14),
-                Expanded(child: Text('Đang kiểm tra bản cập nhật mới...')),
+                Expanded(child: Text('Đang kiểm tra phiên bản mới...')),
               ],
+            );
+            actions.add(
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Thu gọn'),
+              ),
             );
             break;
 
           case UpdateStatus.downloading:
             final pct = (st.progress * 100).round();
+            final sizeInfo = st.expectedSize > 0
+                ? '${_formatMb(st.receivedBytes)} / ${_formatMb(st.expectedSize)}'
+                : '';
             body = Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,9 +83,11 @@ class UpdateDialog extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Đang tải bản mới v${st.latestVersion ?? ""}...',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    Expanded(
+                      child: Text(
+                        'Đang tải v${st.latestVersion ?? ""}...',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                     Text(
                       '$pct%',
@@ -84,14 +98,37 @@ class UpdateDialog extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                LinearProgressIndicator(value: st.progress > 0 ? st.progress : null),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    minHeight: 7,
+                    value: st.progress > 0 ? st.progress : null,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  sizeInfo.isNotEmpty
+                      ? '$sizeInfo • Bạn có thể bấm "Thu gọn" để tiếp tục dùng app trong lúc đang tải nền.'
+                      : 'Bạn có thể bấm "Thu gọn" để tiếp tục dùng app trong lúc đang tải nền.',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                ),
+                if (cleanNotes.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _notesBox(context, cleanNotes),
+                ],
               ],
             );
             actions.add(
               TextButton(
                 onPressed: () => UpdateService.instance.cancelDownload(),
                 child: const Text('Hủy tải'),
+              ),
+            );
+            actions.add(
+              FilledButton.tonal(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Thu gọn'),
               ),
             );
             break;
@@ -102,39 +139,31 @@ class UpdateDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Phiên bản v${st.latestVersion ?? ""} đã tải xong và sẵn sàng cài đặt!',
+                  'Bản cập nhật v${st.latestVersion ?? ""} đã tải xong và kiểm tra an toàn!',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Dữ liệu phòng, nhân viên và hóa đơn của bạn sẽ được giữ nguyên sau khi cập nhật.',
+                  'Dữ liệu phòng, nhân viên và hóa đơn của bạn sẽ được giữ nguyên sau khi cài đặt.',
                   style: TextStyle(fontSize: 13),
                 ),
-                if (st.releaseNotes != null && st.releaseNotes!.isNotEmpty) ...[
+                if (cleanNotes.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(140),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(_cleanNotes(st.releaseNotes!), style: const TextStyle(fontSize: 12)),
-                  ),
+                  _notesBox(context, cleanNotes),
                 ],
               ],
             );
             actions.add(
               TextButton(
-                onPressed: () => UpdateService.instance.redownloadLatestApk(),
-                child: const Text('Tải lại'),
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Thu gọn'),
               ),
             );
             actions.add(
               FilledButton.icon(
                 onPressed: () => _installNow(context),
-                icon: const Icon(Icons.system_update_rounded, size: 18),
-                label: const Text('Cập nhật ngay'),
+                icon: const Icon(Icons.install_mobile_rounded, size: 18),
+                label: const Text('Cài đặt ngay'),
               ),
             );
             break;
@@ -148,23 +177,48 @@ class UpdateDialog extends StatelessWidget {
                   'Đã có phiên bản mới v${st.latestVersion ?? ""} (hiện tại: v$kAppVersion).',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                if (st.releaseNotes != null && st.releaseNotes!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(_cleanNotes(st.releaseNotes!), style: const TextStyle(fontSize: 12)),
+                if (st.expectedSize > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Dung lượng gói cài đặt: ${_formatMb(st.expectedSize)}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                  ),
+                ],
+                if (cleanNotes.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _notesBox(context, cleanNotes),
                 ],
               ],
+            );
+            actions.add(
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Thu gọn'),
+              ),
             );
             actions.add(
               FilledButton.icon(
                 onPressed: () => UpdateService.instance.downloadLatestApk(),
                 icon: const Icon(Icons.download_rounded, size: 18),
-                label: const Text('Tải bản mới'),
+                label: const Text('Tải & Cập nhật'),
               ),
             );
             break;
 
           case UpdateStatus.error:
-            body = Text(st.errorMessage ?? 'Không thể kiểm tra bản cập nhật lúc này.');
+            body = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(st.errorMessage ?? 'Không thể kiểm tra hoặc tải bản cập nhật lúc này.'),
+              ],
+            );
+            actions.add(
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Đóng'),
+              ),
+            );
             actions.add(
               TextButton(
                 onPressed: () => UpdateService.instance.openDownloadInBrowser(),
@@ -185,6 +239,12 @@ class UpdateDialog extends StatelessWidget {
               st.errorMessage ?? 'Bạn đang sử dụng phiên bản mới nhất (v$kAppVersion).',
             );
             actions.add(
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Đóng'),
+              ),
+            );
+            actions.add(
               FilledButton.tonal(
                 onPressed: () => UpdateService.instance.checkForUpdates(silent: false),
                 child: const Text('Kiểm tra lại'),
@@ -201,10 +261,25 @@ class UpdateDialog extends StatelessWidget {
               Text('Cập nhật ứng dụng', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ],
           ),
-          content: body,
+          content: SingleChildScrollView(child: body),
           actions: actions,
         );
       },
+    );
+  }
+
+  Widget _notesBox(BuildContext context, String notes) {
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(maxHeight: 180),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(140),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: SingleChildScrollView(
+        child: Text(notes, style: const TextStyle(fontSize: 12.5, height: 1.4)),
+      ),
     );
   }
 }

@@ -262,23 +262,48 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () {
-                UpdateService.instance.checkForUpdates(silent: false);
-                UpdateDialog.show(context);
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEF2FF),
+            child: ValueListenableBuilder<AppUpdateDownloadState>(
+              valueListenable: UpdateService.instance.downloadState,
+              builder: (context, upd, _) {
+                final isReady = upd.isReady;
+                final isDl = upd.isDownloading;
+                final pct = (upd.progress * 100).round();
+                final bg = isReady
+                    ? const Color(0xFFDCFCE7)
+                    : isDl
+                        ? const Color(0xFFDBEAFE)
+                        : const Color(0xFFEEF2FF);
+                final fg = isReady
+                    ? const Color(0xFF15803D)
+                    : isDl
+                        ? const Color(0xFF1D4ED8)
+                        : const Color(0xFF4F46E5);
+                final label = isReady
+                    ? 'Cài v${upd.latestVersion ?? ""}'
+                    : isDl
+                        ? 'Tải $pct%'
+                        : 'v$kAppVersion';
+                return InkWell(
                   borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Text(
-                  'v$kAppVersion',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF4F46E5)),
-                ),
-              ),
+                  onTap: () {
+                    if (!upd.hasUpdate) {
+                      UpdateService.instance.checkForUpdates(silent: false);
+                    }
+                    UpdateDialog.show(context);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           if (overtimeCount > 0)

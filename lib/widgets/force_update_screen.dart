@@ -86,7 +86,7 @@ class ForceUpdateScreen extends StatelessWidget {
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 10),
-                      ValueListenableBuilder<UpdateState>(
+                      ValueListenableBuilder<AppUpdateDownloadState>(
                         valueListenable: UpdateService.instance.state,
                         builder: (context, updateState, _) {
                           final isChecking = updateState.status == UpdateStatus.checking;

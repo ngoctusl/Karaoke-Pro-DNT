@@ -1336,7 +1336,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Tự động cập nhật bản mới nhất',
+                            'Phiên bản hiện tại v$kAppVersion',
                             style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
                           ),
                         ],
@@ -1358,6 +1358,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                ValueListenableBuilder<bool>(
+                  valueListenable: UpdateService.instance.autoDownloadEnabled,
+                  builder: (context, autoDl, _) => SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text(
+                      'Tự động tải phiên bản mới',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'Tự tải sẵn bản cập nhật ở nền và nhắc bạn ấn nút Cập nhật để cài đặt',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                    ),
+                    value: autoDl,
+                    onChanged: (val) => UpdateService.instance.setAutoDownloadEnabled(val),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ValueListenableBuilder<AppUpdateDownloadState>(
+                  valueListenable: UpdateService.instance.downloadState,
+                  builder: (context, upd, _) {
+                    final isChecking = upd.status == UpdateStatus.checking;
+                    final isDl = upd.isDownloading;
+                    final isReady = upd.isReady;
+                    final pct = (upd.progress * 100).round();
+                    return SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        onPressed: isChecking
+                            ? null
+                            : () async {
+                                if (isDl || isReady) {
+                                  if (context.mounted) {
+                                    await UpdateDialog.show(context);
+                                  }
+                                  return;
+                                }
+                                final hasUpdate = await UpdateService.instance.checkForUpdates(silent: false);
+                                if (!context.mounted) return;
+                                final cur = UpdateService.instance.downloadState.value;
+                                if (hasUpdate || cur.hasUpdate) {
+                                  await UpdateDialog.show(context);
+                                } else if (cur.status == UpdateStatus.error) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(cur.errorMessage ?? 'Không thể kiểm tra phiên bản mới.'),
+                                    ),
+                                  );
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Bạn đang ở phiên bản mới nhất (v$kAppVersion).'),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: isChecking
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Icon(
+                                isReady
+                                    ? Icons.install_mobile_rounded
+                                    : isDl
+                                        ? Icons.downloading_rounded
+                                        : Icons.system_update_rounded,
+                                size: 18,
+                              ),
+                        label: Text(
+                          isChecking
+                              ? 'Đang kiểm tra phiên bản mới...'
+                              : isReady
+                                  ? 'Cài đặt ngay bản v${upd.latestVersion ?? ""}'
+                                  : isDl
+                                      ? 'Đang tải bản mới ($pct%) — Chạm để xem'
+                                      : 'Kiểm tra phiên bản mới',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    );
+                  },
                 ),
                 const Divider(height: 20, color: Color(0xFFF3F4F6)),
                 Row(

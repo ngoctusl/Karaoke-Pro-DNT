@@ -82,42 +82,609 @@ FILE_PATHS_XML = """<?xml version="1.0" encoding="utf-8"?>
 </paths>
 """
 
+APK_INTEGRITY_VERIFIER_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+data class ApkVerifyResult(
+    val ok: Boolean,
+    val reason: String,
+    val sha256: String = "",
+    val size: Long = 0L
+)
+
+object ApkIntegrityVerifier {
+    const val MIN_VALID_APK_BYTES: Long = 5L * 1024L * 1024L
+
+    @Suppress("DEPRECATION")
+    fun verify(
+        context: Context,
+        file: File,
+        expectedSize: Long = 0L,
+        expectedSha256: String = ""
+    ): ApkVerifyResult {
+        try {
+            if (!file.exists() || !file.isFile) {
+                return ApkVerifyResult(false, "Tệp APK không tồn tại.")
+            }
+            val actualSize = file.length()
+            if (actualSize < MIN_VALID_APK_BYTES) {
+                return ApkVerifyResult(false, "Tệp APK quá nhỏ (< 5 MB).", size = actualSize)
+            }
+            if (expectedSize > 0L && actualSize != expectedSize) {
+                return ApkVerifyResult(
+                    false,
+                    "Dung lượng APK không khớp ($actualSize / $expectedSize byte).",
+                    size = actualSize
+                )
+            }
+
+            // Streaming SHA-256 + PK\x03\x04 magic check
+            val md = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { ins ->
+                val buf = ByteArray(64 * 1024)
+                var checkedMagic = false
+                while (true) {
+                    val read = ins.read(buf)
+                    if (read <= 0) break
+                    if (!checkedMagic) {
+                        if (read < 4 ||
+                            buf[0] != 0x50.toByte() ||
+                            buf[1] != 0x4B.toByte() ||
+                            buf[2] != 0x03.toByte() ||
+                            buf[3] != 0x04.toByte()
+                        ) {
+                            return ApkVerifyResult(false, "Tệp không có chữ ký ZIP/APK hợp lệ.", size = actualSize)
+                        }
+                        checkedMagic = true
+                    }
+                    md.update(buf, 0, read)
+                }
+            }
+            val actualSha = md.digest().joinToString("") { "%02x".format(it) }
+            val cleanExpectedSha = expectedSha256.trim().lowercase().removePrefix("sha256:")
+            if (cleanExpectedSha.length == 64 && actualSha != cleanExpectedSha) {
+                return ApkVerifyResult(
+                    false,
+                    "Mã kiểm tra SHA-256 không khớp bản phát hành.",
+                    sha256 = actualSha,
+                    size = actualSize
+                )
+            }
+
+            // ZipFile structure + AndroidManifest.xml check
+            ZipFile(file).use { zip ->
+                if (zip.getEntry("AndroidManifest.xml") == null) {
+                    return ApkVerifyResult(
+                        false,
+                        "Gói APK thiếu AndroidManifest.xml.",
+                        sha256 = actualSha,
+                        size = actualSize
+                    )
+                }
+            }
+
+            // PackageManager archive info check
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    file.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            }
+            if (pkgInfo == null) {
+                return ApkVerifyResult(
+                    false,
+                    "Android không đọc được thông tin gói cài đặt APK.",
+                    sha256 = actualSha,
+                    size = actualSize
+                )
+            }
+
+            return ApkVerifyResult(true, "OK", sha256 = actualSha, size = actualSize)
+        } catch (e: Exception) {
+            return ApkVerifyResult(false, "Lỗi xác thực APK: ${e.message}")
+        }
+    }
+}
+"""
+
+KARAOKE_UPDATE_WORKER_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+class KaraokeUpdateWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : Worker(appContext, params) {
+
+    companion object {
+        private const val REPO = "ngoctusl/Karaoke-Pro-DNT"
+        private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+        private const val KEY_AUTO_DL = "flutter.auto_download_update"
+        private const val KEY_ETAG = "flutter.upd_github_etag"
+        private const val KEY_CACHED_JSON = "flutter.upd_github_json"
+        private const val KEY_READY_VER = "flutter.upd_ready_version"
+        private const val KEY_READY_NOTES = "flutter.upd_ready_notes"
+        private const val KEY_READY_APK = "flutter.upd_ready_apk_path"
+        private const val KEY_READY_URL = "flutter.upd_ready_url"
+        private const val KEY_READY_SIZE = "flutter.upd_ready_size"
+        private const val KEY_READY_SHA = "flutter.upd_ready_sha256"
+        private const val READY_CHANNEL_ID = "karaoke_update_ready"
+        private const val READY_NOTIF_ID = 9003
+    }
+
+    private data class ReleaseMeta(
+        val tagName: String,
+        val cleanVersion: String,
+        val apkUrl: String,
+        val size: Long,
+        val sha256: String,
+        val notes: String
+    )
+
+    override fun doWork(): Result {
+        return try {
+            val prefs = applicationContext.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_AUTO_DL, true)) {
+                return Result.success()
+            }
+
+            val meta = fetchLatestRelease(prefs) ?: return Result.success()
+            if (!isNewerThanInstalled(meta.tagName)) {
+                return Result.success()
+            }
+
+            val updatesDir = File(applicationContext.filesDir, "updates")
+            if (!updatesDir.exists()) updatesDir.mkdirs()
+            val safeVer = meta.cleanVersion.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val targetFile = File(updatesDir, "Karaoke-Pro-DNT-$safeVer.apk")
+            val partFile = File("${targetFile.absolutePath}.part")
+
+            // Avoid conflict if foreground Flutter downloader is actively writing .part
+            if (partFile.exists() && (System.currentTimeMillis() - partFile.lastModified()) < 60_000L) {
+                return Result.success()
+            }
+
+            // Already downloaded & verified?
+            if (targetFile.exists()) {
+                val existingCheck = ApkIntegrityVerifier.verify(
+                    applicationContext, targetFile, meta.size, meta.sha256
+                )
+                if (existingCheck.ok) {
+                    saveReadyState(prefs, meta, targetFile.absolutePath, existingCheck.sha256, existingCheck.size)
+                    return Result.success()
+                } else {
+                    try { targetFile.delete() } catch (_: Exception) {}
+                }
+            }
+
+            // Download with Range resume, HTTP 416 reset, Fail-Fast verification, Streaming SHA-256 & 3x retry
+            val ok = downloadVerifiedApk(meta, partFile, targetFile)
+            if (ok) {
+                cleanupOldApks(updatesDir, targetFile.absolutePath)
+                val finalCheck = ApkIntegrityVerifier.verify(
+                    applicationContext, targetFile, meta.size, meta.sha256
+                )
+                if (finalCheck.ok) {
+                    saveReadyState(prefs, meta, targetFile.absolutePath, finalCheck.sha256, finalCheck.size)
+                    showReadyNotification(meta.cleanVersion, targetFile.absolutePath)
+                } else {
+                    try { targetFile.delete() } catch (_: Exception) {}
+                }
+            }
+            Result.success()
+        } catch (_: Exception) {
+            Result.success()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isNewerThanInstalled(remoteTag: String): Boolean {
+        val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            applicationContext.packageManager.getPackageInfo(
+                applicationContext.packageName,
+                PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            applicationContext.packageManager.getPackageInfo(applicationContext.packageName, 0)
+        }
+        val localVer = parseSemver(pkgInfo.versionName ?: "0.0.0")
+        val remoteVer = parseSemver(remoteTag)
+        for (i in 0..2) {
+            if (remoteVer[i] > localVer[i]) return true
+            if (remoteVer[i] < localVer[i]) return false
+        }
+        return false
+    }
+
+    private fun parseSemver(raw: String): IntArray {
+        var s = raw.trim().removePrefix("v").removePrefix("V")
+        val dash = s.indexOf('-')
+        if (dash >= 0) s = s.substring(0, dash)
+        val plus = s.indexOf('+')
+        if (plus >= 0) s = s.substring(0, plus)
+        val parts = s.split(".")
+        return IntArray(3) { i ->
+            if (i < parts.size) parts[i].replace(Regex("[^0-9]"), "").toIntOrNull() ?: 0 else 0
+        }
+    }
+
+    private fun fetchLatestRelease(prefs: android.content.SharedPreferences): ReleaseMeta? {
+        var conn: HttpURLConnection? = null
+        try {
+            val savedEtag = prefs.getString(KEY_ETAG, null)
+            val savedJson = prefs.getString(KEY_CACHED_JSON, null)
+            conn = (URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "KaraokeProDNT/Worker")
+                if (!savedEtag.isNullOrBlank()) {
+                    setRequestProperty("If-None-Match", savedEtag)
+                }
+            }
+            val code = conn.responseCode
+            if (code == 304 && !savedJson.isNullOrBlank()) {
+                return parseReleaseJson(savedJson)
+            }
+            if (code == 200) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val etag = conn.getHeaderField("ETag")
+                prefs.edit().apply {
+                    if (!etag.isNullOrBlank()) putString(KEY_ETAG, etag)
+                    putString(KEY_CACHED_JSON, body)
+                    apply()
+                }
+                return parseReleaseJson(body)
+            }
+            if (code == 403 || code == 429) {
+                return fetchFallbackViaRedirect()
+            }
+            return null
+        } catch (_: Exception) {
+            return fetchFallbackViaRedirect()
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun parseReleaseJson(jsonText: String): ReleaseMeta? {
+        val obj = JSONObject(jsonText)
+        val tagName = obj.optString("tag_name", "").trim()
+        if (tagName.isEmpty()) return null
+        val cleanVer = tagName.removePrefix("v").removePrefix("V").substringBefore("-")
+        val notes = obj.optString("body", "")
+        val assets = obj.optJSONArray("assets") ?: return null
+        var picked: JSONObject? = null
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            val name = a.optString("name", "").lowercase()
+            if (!name.endsWith(".apk")) continue
+            if (name.contains("arm64") || name.contains("universal")) {
+                picked = a
+                break
+            }
+            if (picked == null) picked = a
+        }
+        val asset = picked ?: return null
+        val url = asset.optString("browser_download_url", "").trim()
+        if (url.isEmpty()) return null
+        val size = asset.optLong("size", 0L)
+        val digest = asset.optString("digest", "").trim().lowercase().removePrefix("sha256:")
+        val validSha = if (Regex("^[0-9a-f]{64}$").matches(digest)) digest else ""
+        return ReleaseMeta(tagName, cleanVer, url, size, validSha, notes)
+    }
+
+    private fun fetchFallbackViaRedirect(): ReleaseMeta? {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 12_000
+                readTimeout = 12_000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Android; KaraokeProDNT)")
+            }
+            val loc = conn.getHeaderField("Location") ?: return null
+            val match = Regex("/releases/tag/([^/?#]+)").find(loc) ?: return null
+            val tag = match.groupValues[1]
+            val cleanVer = tag.removePrefix("v").removePrefix("V").substringBefore("-")
+            val apkUrl = "https://github.com/$REPO/releases/download/$tag/Karaoke-Pro-DNT-v$cleanVer-universal.apk"
+            val size = headContentLength(apkUrl)
+            return ReleaseMeta(tag, cleanVer, apkUrl, size, "", "Bản cập nhật mới v$cleanVer đã sẵn sàng cài đặt.")
+        } catch (_: Exception) {
+            return null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun headContentLength(url: String): Long {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", "KaraokeProDNT/Worker")
+            }
+            if (conn.responseCode in 200..299) conn.contentLengthLong.coerceAtLeast(0L) else 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun looksLikeErrorPrefix(buf: ByteArray, len: Int): Boolean {
+        if (len < 4) return false
+        val s = String(buf, 0, minOf(len, 16), Charsets.UTF_8).trimStart().lowercase()
+        return s.startsWith("<!doc") || s.startsWith("<html") || s.startsWith("<?xml") || s.startsWith("{\"")
+    }
+
+    private fun hasZipMagic(buf: ByteArray, len: Int): Boolean {
+        return len >= 4 &&
+            buf[0] == 0x50.toByte() &&
+            buf[1] == 0x4B.toByte() &&
+            buf[2] == 0x03.toByte() &&
+            buf[3] == 0x04.toByte()
+    }
+
+    private fun downloadVerifiedApk(meta: ReleaseMeta, partFile: File, targetFile: File): Boolean {
+        for (attempt in 1..3) {
+            var conn: HttpURLConnection? = null
+            try {
+                var existing = if (partFile.exists()) partFile.length() else 0L
+                if (meta.size > 0L && existing >= meta.size) {
+                    partFile.delete()
+                    existing = 0L
+                }
+                conn = (URL(meta.apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    setRequestProperty("User-Agent", "KaraokeProDNT/Worker")
+                    if (existing > 0L) setRequestProperty("Range", "bytes=$existing-")
+                }
+                val code = conn.responseCode
+                if (code == 416) {
+                    partFile.delete()
+                    throw IllegalStateException("HTTP 416")
+                }
+                if (code != 200 && code != 206) {
+                    partFile.delete()
+                    throw IllegalStateException("HTTP $code")
+                }
+                val ctype = (conn.contentType ?: "").lowercase()
+                if (ctype.startsWith("text/") || ctype.contains("application/json")) {
+                    partFile.delete()
+                    throw IllegalStateException("Invalid Content-Type: $ctype")
+                }
+                val isPartial = (code == 206 && existing > 0L)
+                if (!isPartial && existing > 0L) {
+                    partFile.delete()
+                    existing = 0L
+                }
+                val respLen = conn.contentLengthLong
+                if (meta.size > 0L && respLen > 0L && (existing + respLen) != meta.size) {
+                    partFile.delete()
+                    throw IllegalStateException("Size mismatch in header")
+                }
+
+                val md = MessageDigest.getInstance("SHA-256")
+                if (isPartial) {
+                    partFile.inputStream().use { ins ->
+                        val b = ByteArray(64 * 1024)
+                        var checked = false
+                        while (true) {
+                            val r = ins.read(b)
+                            if (r <= 0) break
+                            if (!checked) {
+                                if (!hasZipMagic(b, r) || looksLikeErrorPrefix(b, r)) {
+                                    throw IllegalStateException("Corrupt partial header")
+                                }
+                                checked = true
+                            }
+                            md.update(b, 0, r)
+                        }
+                    }
+                }
+
+                var received = existing
+                var checkedFirst = isPartial
+                FileOutputStream(partFile, isPartial).use { fos ->
+                    conn.inputStream.use { ins ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val r = ins.read(buf)
+                            if (r <= 0) break
+                            if (!checkedFirst) {
+                                if (looksLikeErrorPrefix(buf, r) || !hasZipMagic(buf, r)) {
+                                    throw IllegalStateException("Invalid APK magic bytes")
+                                }
+                                checkedFirst = true
+                            }
+                            received += r
+                            if (meta.size > 0L && received > meta.size) {
+                                throw IllegalStateException("Stream exceeded expected size")
+                            }
+                            fos.write(buf, 0, r)
+                            md.update(buf, 0, r)
+                        }
+                    }
+                    fos.flush()
+                }
+
+                val computedSha = md.digest().joinToString("") { "%02x".format(it) }
+                if (meta.sha256.isNotEmpty() && computedSha != meta.sha256) {
+                    partFile.delete()
+                    throw IllegalStateException("SHA-256 mismatch")
+                }
+
+                val verify = ApkIntegrityVerifier.verify(applicationContext, partFile, meta.size, meta.sha256)
+                if (!verify.ok) {
+                    partFile.delete()
+                    throw IllegalStateException(verify.reason)
+                }
+
+                if (targetFile.exists()) targetFile.delete()
+                if (!partFile.renameTo(targetFile)) {
+                    partFile.copyTo(targetFile, overwrite = true)
+                    partFile.delete()
+                }
+                return true
+            } catch (_: Exception) {
+                try { partFile.delete() } catch (_: Exception) {}
+                if (attempt < 3) {
+                    try { Thread.sleep(if (attempt == 1) 1500L else 3000L) } catch (_: Exception) {}
+                }
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return false
+    }
+
+    private fun cleanupOldApks(dir: File, keepPath: String) {
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && f.absolutePath != keepPath && (f.name.endsWith(".apk") || f.name.endsWith(".apk.part"))) {
+                try { f.delete() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun saveReadyState(
+        prefs: android.content.SharedPreferences,
+        meta: ReleaseMeta,
+        apkPath: String,
+        sha256: String,
+        size: Long
+    ) {
+        prefs.edit()
+            .putString(KEY_READY_VER, meta.cleanVersion)
+            .putString(KEY_READY_NOTES, meta.notes)
+            .putString(KEY_READY_APK, apkPath)
+            .putString(KEY_READY_URL, meta.apkUrl)
+            .putLong(KEY_READY_SIZE, size)
+            .putString(KEY_READY_SHA, sha256)
+            .apply()
+    }
+
+    private fun showReadyNotification(version: String, apkPath: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                READY_CHANNEL_ID,
+                "Cập nhật ứng dụng",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Thông báo khi bản cập nhật mới đã tải xong và sẵn sàng cài đặt"
+            }
+            manager.createNotificationChannel(ch)
+        }
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_INSTALL_APK_PATH, apkPath)
+        }
+        val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pi = PendingIntent.getActivity(applicationContext, READY_NOTIF_ID, intent, piFlags)
+        val notif = NotificationCompat.Builder(applicationContext, READY_CHANNEL_ID)
+            .setSmallIcon(applicationContext.applicationInfo.icon)
+            .setContentTitle("Đã tải xong bản cập nhật v$version")
+            .setContentText("Chạm để cài đặt ngay")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Đã tải xong bản cập nhật v$version — Chạm để cài đặt ngay"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        manager.notify(READY_NOTIF_ID, notif)
+    }
+}
+"""
+
 MAIN_ACTIVITY_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
 
 import android.Manifest
 import android.app.Activity
-import android.app.DownloadManager
 import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.ContentValues
 import android.content.Context
-import android.os.Environment
-import android.provider.MediaStore
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import java.security.MessageDigest
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        const val EXTRA_INSTALL_APK_PATH = "extra_install_apk_path"
+        private const val UPDATE_WORK_NAME = "karaoke_auto_update_worker"
+        private const val PROGRESS_CHANNEL_ID = "karaoke_update_progress"
+        private const val READY_CHANNEL_ID = "karaoke_update_ready"
+        private const val PROGRESS_NOTIF_ID = 9002
+        private const val READY_NOTIF_ID = 9003
+    }
+
     private val CHANNEL = "vn.dnt.karaoke/native"
     private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private val OVERTIME_CHANNEL_ID = "karaoke_overtime_alerts"
@@ -125,9 +692,40 @@ class MainActivity : FlutterActivity() {
     private val REQ_DEVICE_AUTH = 2027
     private var pendingAuthResult: MethodChannel.Result? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        handleInstallIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleInstallIntent(intent)
+    }
+
+    private fun handleInstallIntent(intent: Intent?) {
+        val apkPath = intent?.getStringExtra(EXTRA_INSTALL_APK_PATH) ?: return
+        intent.removeExtra(EXTRA_INSTALL_APK_PATH)
+        if (apkPath.isBlank()) return
+        executor.execute {
+            val file = File(apkPath)
+            val check = ApkIntegrityVerifier.verify(this, file)
+            if (check.ok) {
+                runOnUiThread {
+                    launchApkInstallerDirect(file)
+                }
+            } else {
+                try { file.delete() } catch (_: Exception) {}
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        createNotificationChannel()
+        createNotificationChannels()
+
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        setAutoUpdateWorkerEnabled(prefs.getBoolean("flutter.auto_download_update", true))
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -166,27 +764,47 @@ class MainActivity : FlutterActivity() {
                         installApk(path, result)
                     }
                 }
-                "startBackgroundApkDownload" -> {
-                    val url = call.argument<String>("url")
-                    val fileName = call.argument<String>("fileName")
+                "getFilesDirPath" -> {
+                    result.success(filesDir.absolutePath)
+                }
+                "verifyApkIntegrity" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    val expectedSize = (call.argument<Number>("expectedSize"))?.toLong() ?: 0L
+                    val expectedSha256 = call.argument<String>("expectedSha256") ?: ""
+                    executor.execute {
+                        val res = ApkIntegrityVerifier.verify(this, File(path), expectedSize, expectedSha256)
+                        runOnUiThread {
+                            result.success(
+                                mapOf(
+                                    "ok" to res.ok,
+                                    "reason" to res.reason,
+                                    "sha256" to res.sha256,
+                                    "size" to res.size
+                                )
+                            )
+                        }
+                    }
+                }
+                "showDownloadProgressNotification" -> {
                     val version = call.argument<String>("version") ?: ""
-                    if (url.isNullOrBlank() || fileName.isNullOrBlank()) {
-                        result.error("INVALID_ARGS", "Thiếu đường dẫn tải hoặc tên tệp APK.", null)
-                    } else {
-                        startBackgroundApkDownload(url, fileName, version, result)
-                    }
+                    val progress = call.argument<Int>("progress") ?: 0
+                    val indeterminate = call.argument<Boolean>("indeterminate") ?: false
+                    showDownloadProgressNotification(version, progress, indeterminate)
+                    result.success(true)
                 }
-                "getBackgroundApkDownloadStatus" -> {
-                    val downloadId = (call.argument<Number>("downloadId"))?.toLong() ?: -1L
-                    if (downloadId <= 0L) {
-                        result.success(mapOf("status" to "NOT_FOUND"))
-                    } else {
-                        getBackgroundApkDownloadStatus(downloadId, result)
-                    }
+                "cancelDownloadProgressNotification" -> {
+                    cancelDownloadProgressNotification()
+                    result.success(true)
                 }
-                "cancelBackgroundApkDownload" -> {
-                    val downloadId = (call.argument<Number>("downloadId"))?.toLong() ?: -1L
-                    cancelBackgroundApkDownload(downloadId)
+                "showUpdateReadyNotification" -> {
+                    val version = call.argument<String>("version") ?: ""
+                    val apkPath = call.argument<String>("apkPath") ?: ""
+                    showUpdateReadyNotification(version, apkPath)
+                    result.success(true)
+                }
+                "setAutoUpdateWorkerEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: true
+                    setAutoUpdateWorkerEnabled(enabled)
                     result.success(true)
                 }
                 "saveImageToGallery" -> {
@@ -227,164 +845,55 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun isValidLocalApk(file: File): Boolean {
-        return try {
-            if (!file.exists() || file.length() < 1024L * 1024L) return false
-            file.inputStream().use { ins ->
-                val header = ByteArray(4)
-                val read = ins.read(header)
-                read == 4 &&
-                    header[0] == 0x50.toByte() &&
-                    header[1] == 0x4B.toByte() &&
-                    header[2] == 0x03.toByte() &&
-                    header[3] == 0x04.toByte()
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun startBackgroundApkDownload(
-        url: String,
-        fileName: String,
-        version: String,
-        result: MethodChannel.Result
-    ) {
+    private fun setAutoUpdateWorkerEnabled(enabled: Boolean) {
         try {
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-            if (dm == null) {
-                result.error("NO_DM", "DownloadManager không khả dụng.", null)
-                return
+            val wm = WorkManager.getInstance(applicationContext)
+            if (enabled) {
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val req = PeriodicWorkRequestBuilder<KaraokeUpdateWorker>(15, TimeUnit.MINUTES)
+                    .setConstraints(constraints)
+                    .build()
+                wm.enqueueUniquePeriodicWork(UPDATE_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, req)
+            } else {
+                wm.cancelUniqueWork(UPDATE_WORK_NAME)
             }
-            val downloadDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            if (downloadDir == null) {
-                result.error("NO_DIR", "Không truy cập được thư mục tải xuống.", null)
-                return
-            }
-            if (!downloadDir.exists()) downloadDir.mkdirs()
-
-            val targetFile = File(downloadDir, fileName)
-            if (isValidLocalApk(targetFile)) {
-                result.success(
-                    mapOf(
-                        "status" to "SUCCESSFUL",
-                        "downloadId" to -1L,
-                        "localPath" to targetFile.absolutePath
-                    )
-                )
-                return
-            }
-            if (targetFile.exists()) {
-                try { targetFile.delete() } catch (_: Exception) {}
-            }
-
-            val req = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(if (version.isNotBlank()) "Cập nhật Karaoke Pro v$version" else "Cập nhật Karaoke Pro")
-                setDescription("Đang tải bản cập nhật trong nền...")
-                setMimeType("application/vnd.android.package-archive")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setAllowedOverMetered(true)
-                setAllowedOverRoaming(true)
-                addRequestHeader("User-Agent", "KaraokeProDNT/$version")
-                setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, fileName)
-            }
-            val id = dm.enqueue(req)
-            result.success(
-                mapOf(
-                    "status" to "RUNNING",
-                    "downloadId" to id,
-                    "localPath" to targetFile.absolutePath
-                )
-            )
-        } catch (e: Exception) {
-            result.error("DM_START_ERROR", "Không khởi chạy được tải nền: ${e.message}", null)
-        }
-    }
-
-    private fun getBackgroundApkDownloadStatus(downloadId: Long, result: MethodChannel.Result) {
-        try {
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-            if (dm == null) {
-                result.success(mapOf("status" to "NOT_FOUND"))
-                return
-            }
-            val query = DownloadManager.Query().setFilterById(downloadId)
-            dm.query(query)?.use { cursor ->
-                if (!cursor.moveToFirst()) {
-                    result.success(mapOf("status" to "NOT_FOUND"))
-                    return
-                }
-                val statusInt = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-                val localUriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-                val localUri = if (localUriIdx >= 0) cursor.getString(localUriIdx) else null
-                val localPath = if (!localUri.isNullOrBlank()) {
-                    try { Uri.parse(localUri).path ?: "" } catch (_: Exception) { "" }
-                } else {
-                    ""
-                }
-                val statusStr = when (statusInt) {
-                    DownloadManager.STATUS_PENDING -> "PENDING"
-                    DownloadManager.STATUS_RUNNING -> "RUNNING"
-                    DownloadManager.STATUS_PAUSED -> "PAUSED"
-                    DownloadManager.STATUS_SUCCESSFUL -> "SUCCESSFUL"
-                    DownloadManager.STATUS_FAILED -> "FAILED"
-                    else -> "NOT_FOUND"
-                }
-                result.success(
-                    mapOf(
-                        "status" to statusStr,
-                        "bytesDownloaded" to downloaded,
-                        "bytesTotal" to total,
-                        "reason" to reason,
-                        "localPath" to localPath
-                    )
-                )
-                return
-            }
-            result.success(mapOf("status" to "NOT_FOUND"))
-        } catch (e: Exception) {
-            result.error("DM_STATUS_ERROR", "Lỗi kiểm tra tiến trình tải nền: ${e.message}", null)
-        }
-    }
-
-    private fun cancelBackgroundApkDownload(downloadId: Long) {
-        if (downloadId <= 0L) return
-        try {
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-            dm?.remove(downloadId)
         } catch (_: Exception) {}
+    }
+
+    private fun launchApkInstallerDirect(file: File): String {
+        if (!file.exists()) return "FILE_NOT_FOUND"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:$packageName")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(permIntent)
+            return "NEED_PERMISSION"
+        }
+        val apkUri = FileProvider.getUriForFile(
+            this,
+            "${applicationContext.packageName}.fileprovider",
+            file
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(intent)
+        return "OK"
     }
 
     private fun installApk(filePath: String, result: MethodChannel.Result) {
         try {
             val file = File(filePath)
-            if (!file.exists()) {
+            val status = launchApkInstallerDirect(file)
+            if (status == "FILE_NOT_FOUND") {
                 result.error("FILE_NOT_FOUND", "Không tìm thấy tệp cài đặt APK.", null)
-                return
+            } else {
+                result.success(status)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-                val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                    data = Uri.parse("package:$packageName")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                startActivity(permIntent)
-                result.success("NEED_PERMISSION")
-                return
-            }
-            val apkUri = FileProvider.getUriForFile(
-                this,
-                "${applicationContext.packageName}.fileprovider",
-                file
-            )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(intent)
-            result.success("OK")
         } catch (e: Exception) {
             result.error("INSTALL_ERROR", "Không mở được trình cài đặt APK: ${e.message}", null)
         }
@@ -519,7 +1028,6 @@ class MainActivity : FlutterActivity() {
                 }
                 installed.add(pkg)
             } catch (_: Exception) {
-                // Not installed
             }
         }
         return installed
@@ -535,7 +1043,6 @@ class MainActivity : FlutterActivity() {
                     return true
                 }
             } catch (_: Exception) {
-                // Try next candidate package
             }
         }
         return false
@@ -549,7 +1056,7 @@ class MainActivity : FlutterActivity() {
             startActivity(intent)
             result.success(true)
         } catch (e: Exception) {
-            result.error("OPEN_URL_ERROR", "Không mở được ứng dụng ngân hàng: ${e.message}", null)
+            result.error("OPEN_URL_ERROR", "Không mở được liên kết: ${e.message}", null)
         }
     }
 
@@ -654,27 +1161,45 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun createNotificationChannel() {
+    private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val overtimeCh = NotificationChannel(
                 OVERTIME_CHANNEL_ID,
                 "Thông báo Karaoke Pro",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Cảnh báo quá giờ phòng/nhân viên và thông báo cập nhật ứng dụng"
+                description = "Cảnh báo quá giờ phòng và nhân viên"
                 enableVibration(true)
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
+            val progressCh = NotificationChannel(
+                PROGRESS_CHANNEL_ID,
+                "Tiến trình tải cập nhật",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Hiển thị thanh tiến trình tải bản cập nhật ở nền (im lặng)"
+                setShowBadge(false)
+            }
+            val readyCh = NotificationChannel(
+                READY_CHANNEL_ID,
+                "Cập nhật ứng dụng",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Thông báo khi bản cập nhật mới đã tải xong và sẵn sàng cài đặt"
+            }
+            manager.createNotificationChannel(overtimeCh)
+            manager.createNotificationChannel(progressCh)
+            manager.createNotificationChannel(readyCh)
         }
     }
 
+    private fun canPostNotifications(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun showOvertimeNotification(id: Int, title: String, body: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!canPostNotifications()) return
         val builder = NotificationCompat.Builder(this, OVERTIME_CHANNEL_ID)
             .setSmallIcon(applicationInfo.icon)
             .setContentTitle(title)
@@ -682,13 +1207,56 @@ class MainActivity : FlutterActivity() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(id, builder.build())
     }
+
+    private fun showDownloadProgressNotification(version: String, progress: Int, indeterminate: Boolean) {
+        if (!canPostNotifications()) return
+        val title = if (version.isNotBlank()) "Đang tải Karaoke Pro v$version" else "Đang tải bản cập nhật"
+        val builder = NotificationCompat.Builder(this, PROGRESS_CHANNEL_ID)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle(title)
+            .setContentText(if (indeterminate) "Đang kết nối máy chủ..." else "$progress%")
+            .setProgress(100, progress.coerceIn(0, 100), indeterminate)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(PROGRESS_NOTIF_ID, builder.build())
+    }
+
+    private fun cancelDownloadProgressNotification() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(PROGRESS_NOTIF_ID)
+    }
+
+    private fun showUpdateReadyNotification(version: String, apkPath: String) {
+        if (!canPostNotifications()) return
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_INSTALL_APK_PATH, apkPath)
+        }
+        val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pi = PendingIntent.getActivity(this, READY_NOTIF_ID, intent, piFlags)
+        val builder = NotificationCompat.Builder(this, READY_CHANNEL_ID)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle("Đã tải xong bản cập nhật v$version")
+            .setContentText("Chạm để cài đặt ngay")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("Đã tải xong bản cập nhật v$version — Chạm để cài đặt ngay"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(READY_NOTIF_ID, builder.build())
+    }
 }
 """
-
 
 def write_file_paths():
     RES_XML_DIR.mkdir(parents=True, exist_ok=True)
@@ -804,44 +1372,15 @@ def patch_app_gradle():
                 'signingConfig = signingConfigs.getByName("debug")',
                 'signingConfig = signingConfigs.getByName("release")',
             )
-        GRADLE_KTS.write_text(text, encoding="utf-8")
-        print("Patched android/app/build.gradle.kts")
-
-    if GRADLE_GROOVY.exists():
-        text = GRADLE_GROOVY.read_text(encoding="utf-8")
-        text = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', text)
-        text = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', text)
-        if 'multiDexEnabled' not in text:
-            text = re.sub(r'(minSdk[^\n]*\n)', r'\1        multiDexEnabled true\n', text, count=1)
-        if 'checkReleaseBuilds' not in text:
-            lint_block = (
-                "    lint {\n"
-                "        checkReleaseBuilds false\n"
-                "        abortOnError false\n"
-                "    }\n\n"
-                "    buildTypes {"
-            )
-            text = text.replace("    buildTypes {", lint_block, 1)
-        if keystore_exists and 'karaoke_pro_dnt_release.jks' not in text:
-            signing_block = """    signingConfigs {
-        release {
-            storeFile file('../../keystore/karaoke_pro_dnt_release.jks')
-            storePassword 'KaraokeDnt2026!'
-            keyAlias 'karaoke_dnt_key'
-            keyPassword 'KaraokeDnt2026!'
-        }
-    }
-
-    buildTypes {"""
-            text = text.replace("    buildTypes {", signing_block, 1)
-            text = text.replace(
-                "signingConfig signingConfigs.debug",
-                "signingConfig signingConfigs.release",
-            )
-            text = text.replace(
-                "signingConfig = signingConfigs.debug",
-                "signingConfig = signingConfigs.release",
-            )
+        if 'work-runtime-ktx' not in text:
+            if 'dependencies {' in text:
+                text = text.replace(
+                    'dependencies {',
+                    "dependencies {\n    implementation 'androidx.work:work-runtime-ktx:2.9.0'",
+                    1,
+                )
+            else:
+                text += "\ndependencies {\n    implementation 'androidx.work:work-runtime-ktx:2.9.0'\n}\n"
         GRADLE_GROOVY.write_text(text, encoding="utf-8")
         print("Patched android/app/build.gradle")
 
@@ -849,9 +1388,14 @@ def patch_app_gradle():
 def write_main_activity():
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "vn" / "dnt" / "karaoke" / "karaoke_pro_dnt"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    target = kotlin_dir / "MainActivity.kt"
-    target.write_text(MAIN_ACTIVITY_KT, encoding="utf-8")
-    print(f"Wrote {target}")
+    for fname, content in [
+        ("ApkIntegrityVerifier.kt", APK_INTEGRITY_VERIFIER_KT),
+        ("KaraokeUpdateWorker.kt", KARAOKE_UPDATE_WORKER_KT),
+        ("MainActivity.kt", MAIN_ACTIVITY_KT),
+    ]:
+        target = kotlin_dir / fname
+        target.write_text(content, encoding="utf-8")
+        print(f"Wrote {target}")
 
 
 
