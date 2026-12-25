@@ -13,7 +13,9 @@ import 'widgets/force_update_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SettingsService.instance.load();
-  await UpdateService.instance.init();
+  try {
+    await UpdateService.instance.init();
+  } catch (_) {}
   final restoredUser = await AuthService.instance.restoreSession();
   await DatabaseService.instance.switchAccount(restoredUser?.email);
   await VipService.instance.init();

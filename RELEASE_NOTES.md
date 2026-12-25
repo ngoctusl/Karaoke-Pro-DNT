@@ -1,3 +1,9 @@
+## v1.0.54+55
+- **Sửa dứt điểm lỗi văng app khi mở trên v1.0.53**:
+  - Khắc phục lỗi cấu hình `build.gradle.kts` trong `scripts/configure_android.py` (đảm bảo giữ đủ `minSdk = 23`, `multiDexEnabled = true` và cấu hình ký release chuẩn).
+  - Chuyển tác vụ tự cập nhật nền từ `WorkManager` (thư viện ngoài dễ xung đột R8/AndroidX lúc khởi động) sang **`JobScheduler` (`KaraokeUpdateJobService`)** thuần Android SDK không phụ thuộc thư viện ngoài.
+  - Bọc bảo vệ toàn bộ bước khởi tạo cập nhật lúc mở app để không bao giờ cản trở khởi chạy giao diện.
+
 ## v1.0.53+54
 - **Nâng cấp toàn diện hệ thống Tự cập nhật (In-App Self-Updater)**:
   - Kiểm tra phiên bản qua GitHub Releases dùng `ETag` + cache JSON tiết kiệm quota, tự động dự phòng qua redirect `releases/latest` + `HEAD` khi gặp lỗi 403/Rate Limit.

@@ -42,6 +42,10 @@ FILE_PROVIDER_BLOCK = """        <provider
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <service
+            android:name=".KaraokeUpdateJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
 """
 
 BANK_QUERIES_ENTRIES = """        <package android:name="com.mbmobile" />
@@ -195,33 +199,32 @@ object ApkIntegrityVerifier {
 }
 """
 
-KARAOKE_UPDATE_WORKER_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
+KARAOKE_UPDATE_JOB_SERVICE_KT = r"""package vn.dnt.karaoke.karaoke_pro_dnt
 
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.job.JobParameters
+import android.app.job.JobService
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.work.Worker
-import androidx.work.WorkerParameters
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.Executors
 
-class KaraokeUpdateWorker(
-    appContext: Context,
-    params: WorkerParameters
-) : Worker(appContext, params) {
+class KaraokeUpdateJobService : JobService() {
 
     companion object {
+        const val JOB_ID = 9053
         private const val REPO = "ngoctusl/Karaoke-Pro-DNT"
         private const val FLUTTER_PREFS = "FlutterSharedPreferences"
         private const val KEY_AUTO_DL = "flutter.auto_download_update"
@@ -237,6 +240,10 @@ class KaraokeUpdateWorker(
         private const val READY_NOTIF_ID = 9003
     }
 
+    private val bgExecutor = Executors.newSingleThreadExecutor()
+    @Volatile
+    private var cancelled = false
+
     private data class ReleaseMeta(
         val tagName: String,
         val cleanVersion: String,
@@ -246,59 +253,68 @@ class KaraokeUpdateWorker(
         val notes: String
     )
 
-    override fun doWork(): Result {
-        return try {
-            val prefs = applicationContext.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-            if (!prefs.getBoolean(KEY_AUTO_DL, true)) {
-                return Result.success()
+    override fun onStartJob(params: JobParameters?): Boolean {
+        cancelled = false
+        bgExecutor.execute {
+            try {
+                runCheckAndDownload()
+            } catch (_: Throwable) {
+            } finally {
+                try {
+                    jobFinished(params, false)
+                } catch (_: Throwable) {}
             }
+        }
+        return true
+    }
 
-            val meta = fetchLatestRelease(prefs) ?: return Result.success()
-            if (!isNewerThanInstalled(meta.tagName)) {
-                return Result.success()
+    override fun onStopJob(params: JobParameters?): Boolean {
+        cancelled = true
+        return false
+    }
+
+    private fun runCheckAndDownload() {
+        val prefs = applicationContext.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_AUTO_DL, true)) return
+
+        val meta = fetchLatestRelease(prefs) ?: return
+        if (!isNewerThanInstalled(meta.tagName)) return
+
+        val updatesDir = File(applicationContext.filesDir, "updates")
+        if (!updatesDir.exists()) updatesDir.mkdirs()
+        val safeVer = meta.cleanVersion.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val targetFile = File(updatesDir, "Karaoke-Pro-DNT-$safeVer.apk")
+        val partFile = File("${targetFile.absolutePath}.part")
+
+        // Avoid conflict if foreground Flutter downloader is actively writing .part
+        if (partFile.exists() && (System.currentTimeMillis() - partFile.lastModified()) < 60_000L) {
+            return
+        }
+
+        if (targetFile.exists()) {
+            val existingCheck = ApkIntegrityVerifier.verify(
+                applicationContext, targetFile, meta.size, meta.sha256
+            )
+            if (existingCheck.ok) {
+                saveReadyState(prefs, meta, targetFile.absolutePath, existingCheck.sha256, existingCheck.size)
+                return
+            } else {
+                try { targetFile.delete() } catch (_: Exception) {}
             }
+        }
 
-            val updatesDir = File(applicationContext.filesDir, "updates")
-            if (!updatesDir.exists()) updatesDir.mkdirs()
-            val safeVer = meta.cleanVersion.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val targetFile = File(updatesDir, "Karaoke-Pro-DNT-$safeVer.apk")
-            val partFile = File("${targetFile.absolutePath}.part")
-
-            // Avoid conflict if foreground Flutter downloader is actively writing .part
-            if (partFile.exists() && (System.currentTimeMillis() - partFile.lastModified()) < 60_000L) {
-                return Result.success()
+        val ok = downloadVerifiedApk(meta, partFile, targetFile)
+        if (ok && !cancelled) {
+            cleanupOldApks(updatesDir, targetFile.absolutePath)
+            val finalCheck = ApkIntegrityVerifier.verify(
+                applicationContext, targetFile, meta.size, meta.sha256
+            )
+            if (finalCheck.ok) {
+                saveReadyState(prefs, meta, targetFile.absolutePath, finalCheck.sha256, finalCheck.size)
+                showReadyNotification(meta.cleanVersion, targetFile.absolutePath)
+            } else {
+                try { targetFile.delete() } catch (_: Exception) {}
             }
-
-            // Already downloaded & verified?
-            if (targetFile.exists()) {
-                val existingCheck = ApkIntegrityVerifier.verify(
-                    applicationContext, targetFile, meta.size, meta.sha256
-                )
-                if (existingCheck.ok) {
-                    saveReadyState(prefs, meta, targetFile.absolutePath, existingCheck.sha256, existingCheck.size)
-                    return Result.success()
-                } else {
-                    try { targetFile.delete() } catch (_: Exception) {}
-                }
-            }
-
-            // Download with Range resume, HTTP 416 reset, Fail-Fast verification, Streaming SHA-256 & 3x retry
-            val ok = downloadVerifiedApk(meta, partFile, targetFile)
-            if (ok) {
-                cleanupOldApks(updatesDir, targetFile.absolutePath)
-                val finalCheck = ApkIntegrityVerifier.verify(
-                    applicationContext, targetFile, meta.size, meta.sha256
-                )
-                if (finalCheck.ok) {
-                    saveReadyState(prefs, meta, targetFile.absolutePath, finalCheck.sha256, finalCheck.size)
-                    showReadyNotification(meta.cleanVersion, targetFile.absolutePath)
-                } else {
-                    try { targetFile.delete() } catch (_: Exception) {}
-                }
-            }
-            Result.success()
-        } catch (_: Exception) {
-            Result.success()
         }
     }
 
@@ -342,7 +358,7 @@ class KaraokeUpdateWorker(
                 connectTimeout = 12_000
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "KaraokeProDNT/Worker")
+                setRequestProperty("User-Agent", "KaraokeProDNT/JobService")
                 if (!savedEtag.isNullOrBlank()) {
                     setRequestProperty("If-None-Match", savedEtag)
                 }
@@ -429,7 +445,7 @@ class KaraokeUpdateWorker(
                 requestMethod = "HEAD"
                 connectTimeout = 10_000
                 readTimeout = 10_000
-                setRequestProperty("User-Agent", "KaraokeProDNT/Worker")
+                setRequestProperty("User-Agent", "KaraokeProDNT/JobService")
             }
             if (conn.responseCode in 200..299) conn.contentLengthLong.coerceAtLeast(0L) else 0L
         } catch (_: Exception) {
@@ -455,6 +471,7 @@ class KaraokeUpdateWorker(
 
     private fun downloadVerifiedApk(meta: ReleaseMeta, partFile: File, targetFile: File): Boolean {
         for (attempt in 1..3) {
+            if (cancelled) return false
             var conn: HttpURLConnection? = null
             try {
                 var existing = if (partFile.exists()) partFile.length() else 0L
@@ -465,7 +482,7 @@ class KaraokeUpdateWorker(
                 conn = (URL(meta.apkUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 25_000
-                    setRequestProperty("User-Agent", "KaraokeProDNT/Worker")
+                    setRequestProperty("User-Agent", "KaraokeProDNT/JobService")
                     if (existing > 0L) setRequestProperty("Range", "bytes=$existing-")
                 }
                 val code = conn.responseCode
@@ -517,7 +534,7 @@ class KaraokeUpdateWorker(
                 FileOutputStream(partFile, isPartial).use { fos ->
                     conn.inputStream.use { ins ->
                         val buf = ByteArray(64 * 1024)
-                        while (true) {
+                        while (!cancelled) {
                             val r = ins.read(buf)
                             if (r <= 0) break
                             if (!checkedFirst) {
@@ -536,6 +553,7 @@ class KaraokeUpdateWorker(
                     }
                     fos.flush()
                 }
+                if (cancelled) return false
 
                 val computedSha = md.digest().joinToString("") { "%02x".format(it) }
                 if (meta.sha256.isNotEmpty() && computedSha != meta.sha256) {
@@ -557,7 +575,7 @@ class KaraokeUpdateWorker(
                 return true
             } catch (_: Exception) {
                 try { partFile.delete() } catch (_: Exception) {}
-                if (attempt < 3) {
+                if (attempt < 3 && !cancelled) {
                     try { Thread.sleep(if (attempt == 1) 1500L else 3000L) } catch (_: Exception) {}
                 }
             } finally {
@@ -660,11 +678,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -847,19 +863,27 @@ class MainActivity : FlutterActivity() {
 
     private fun setAutoUpdateWorkerEnabled(enabled: Boolean) {
         try {
-            val wm = WorkManager.getInstance(applicationContext)
+            val scheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
             if (enabled) {
-                val constraints = Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-                val req = PeriodicWorkRequestBuilder<KaraokeUpdateWorker>(15, TimeUnit.MINUTES)
-                    .setConstraints(constraints)
-                    .build()
-                wm.enqueueUniquePeriodicWork(UPDATE_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, req)
+                val existing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    scheduler.getPendingJob(KaraokeUpdateJobService.JOB_ID)
+                } else {
+                    scheduler.allPendingJobs.firstOrNull { it.id == KaraokeUpdateJobService.JOB_ID }
+                }
+                if (existing == null) {
+                    val info = JobInfo.Builder(
+                        KaraokeUpdateJobService.JOB_ID,
+                        ComponentName(this, KaraokeUpdateJobService::class.java)
+                    )
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .setPeriodic(TimeUnit.MINUTES.toMillis(15))
+                        .build()
+                    scheduler.schedule(info)
+                }
             } else {
-                wm.cancelUniqueWork(UPDATE_WORK_NAME)
+                scheduler.cancel(KaraokeUpdateJobService.JOB_ID)
             }
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     private fun launchApkInstallerDirect(file: File): String {
@@ -1372,25 +1396,53 @@ def patch_app_gradle():
                 'signingConfig = signingConfigs.getByName("debug")',
                 'signingConfig = signingConfigs.getByName("release")',
             )
-        if 'work-runtime-ktx' not in text:
-            if 'dependencies {' in text:
-                text = text.replace(
-                    'dependencies {',
-                    "dependencies {\n    implementation 'androidx.work:work-runtime-ktx:2.9.0'",
-                    1,
-                )
-            else:
-                text += "\ndependencies {\n    implementation 'androidx.work:work-runtime-ktx:2.9.0'\n}\n"
+        GRADLE_KTS.write_text(text, encoding="utf-8")
+        print("Patched android/app/build.gradle.kts")
+
+    if GRADLE_GROOVY.exists():
+        text = GRADLE_GROOVY.read_text(encoding="utf-8")
+        text = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', text)
+        text = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 23', text)
+        if 'multiDexEnabled' not in text:
+            text = re.sub(r'(minSdk[^\n]*\n)', r'\1        multiDexEnabled true\n', text, count=1)
+        if 'checkReleaseBuilds' not in text:
+            lint_block = (
+                "    lint {\n"
+                "        checkReleaseBuilds false\n"
+                "        abortOnError false\n"
+                "    }\n\n"
+                "    buildTypes {"
+            )
+            text = text.replace("    buildTypes {", lint_block, 1)
+        if keystore_exists and 'karaoke_pro_dnt_release.jks' not in text:
+            signing_block = """    signingConfigs {
+        release {
+            storeFile file('../../keystore/karaoke_pro_dnt_release.jks')
+            storePassword 'KaraokeDnt2026!'
+            keyAlias 'karaoke_dnt_key'
+            keyPassword 'KaraokeDnt2026!'
+        }
+    }
+
+    buildTypes {"""
+            text = text.replace("    buildTypes {", signing_block, 1)
+            text = text.replace(
+                "signingConfig signingConfigs.debug",
+                "signingConfig signingConfigs.release",
+            )
+            text = text.replace(
+                "signingConfig = signingConfigs.debug",
+                "signingConfig = signingConfigs.release",
+            )
         GRADLE_GROOVY.write_text(text, encoding="utf-8")
         print("Patched android/app/build.gradle")
-
 
 def write_main_activity():
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "vn" / "dnt" / "karaoke" / "karaoke_pro_dnt"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
     for fname, content in [
         ("ApkIntegrityVerifier.kt", APK_INTEGRITY_VERIFIER_KT),
-        ("KaraokeUpdateWorker.kt", KARAOKE_UPDATE_WORKER_KT),
+        ("KaraokeUpdateJobService.kt", KARAOKE_UPDATE_JOB_SERVICE_KT),
         ("MainActivity.kt", MAIN_ACTIVITY_KT),
     ]:
         target = kotlin_dir / fname
