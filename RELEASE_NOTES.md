@@ -1,3 +1,9 @@
+## v1.0.55+56
+- **Tối ưu tốc độ build GitHub Actions (Turbo CI)**:
+  - Tách sẵn toàn bộ thư mục `android/` (3 tệp Kotlin, `AndroidManifest.xml`, XML tài nguyên, 12 icon mipmap/adaptive dựng sẵn, khóa ký số cố định `karaoke_pro_dnt_release.jks`, `key.properties`, `gradle.properties`).
+  - Tắt R8 `isMinifyEnabled`/`isShrinkResources` và tắt Android Lint khi build Release để tăng tốc đóng gói và tránh lỗi R8.
+  - Bật Gradle Daemon + `UseParallelGC` + `vfs.watch=false` + Kotlin `in-process`, chuyển sang `gradle/actions/setup-gradle@v4`, cache khung Gradle theo phiên bản Flutter SDK (bỏ qua `flutter create` khi trúng cache), thêm `--android-skip-build-dependency-validation` và rút gọn `scripts/configure_android.py`.
+
 ## v1.0.54+55
 - **Sửa dứt điểm lỗi văng app khi mở trên v1.0.53**:
   - Khắc phục lỗi cấu hình `build.gradle.kts` trong `scripts/configure_android.py` (đảm bảo giữ đủ `minSdk = 23`, `multiDexEnabled = true` và cấu hình ký release chuẩn).
